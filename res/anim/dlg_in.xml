@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 居中弹窗：减速曲线，淡入 + 轻微竖向形变（鸿蒙：弹框出现用减速曲线） -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@interpolator/curve_decel">
+    <alpha
+        android:duration="120"
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0" />
+    <scale
+        android:duration="250"
+        android:fromXScale="0.94"
+        android:fromYScale="0.90"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:toXScale="1.0"
+        android:toYScale="1.0" />
+</set>

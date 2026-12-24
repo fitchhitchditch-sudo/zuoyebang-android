@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 锚定弹层：从手指处轻微长出（XML 兜底；实际形变由 Glass 代码做） -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@interpolator/curve_pop">
+    <alpha
+        android:duration="110"
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0" />
+    <scale
+        android:duration="300"
+        android:fromXScale="0.90"
+        android:fromYScale="0.82"
+        android:pivotX="50%"
+        android:pivotY="0%"
+        android:toXScale="1.0"
+        android:toYScale="1.0" />
+</set>

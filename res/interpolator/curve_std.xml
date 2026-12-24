@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 标准曲线 cubic-bezier(0.40,0,0.20,1)：起止静止、峰值在中段（鸿蒙官方值） -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.40"
+    android:controlY1="0"
+    android:controlX2="0.20"
+    android:controlY2="1" />

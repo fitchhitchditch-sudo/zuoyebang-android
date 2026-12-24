@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 减速曲线 cubic-bezier(0.00,0,0.40,1)：起始最快、末端静止，弹框/元素进场用 -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0"
+    android:controlY1="0"
+    android:controlX2="0.40"
+    android:controlY2="1" />

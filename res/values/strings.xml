@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">作业帮</string>
+    <string name="title_login">登录学习通</string>
+    <string name="title_settings">设置</string>
+    <string name="title_debug">诊断日志</string>
+    <string name="widget_name">最近作业</string>
+    <string name="widget_desc">在桌面显示离截止最近的作业</string>
+</resources>

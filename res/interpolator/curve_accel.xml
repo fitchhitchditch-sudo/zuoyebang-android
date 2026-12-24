@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 加速曲线 cubic-bezier(0.40,0,1.00,1)：静止启动、峰值速度结束，出场用 -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.40"
+    android:controlY1="0"
+    android:controlX2="1.00"
+    android:controlY2="1" />

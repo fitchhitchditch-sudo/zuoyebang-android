@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 阻尼曲线 cubic-bezier(0.20,0,0.20,1)：跟手/收回，收尾不抖 -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.20"
+    android:controlY1="0"
+    android:controlX2="0.20"
+    android:controlY2="1" />

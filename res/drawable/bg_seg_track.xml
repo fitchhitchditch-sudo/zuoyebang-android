@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 26 悬浮胶囊分段玻璃轨道（对照参考视频：润白玻璃胶囊底 + 亮白描边） -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#D9FFFFFF"
+                android:endColor="#BFF5F4FF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="1.2dp" android:color="#F2FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

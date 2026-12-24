@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 转场期间保持不动的一侧（鸿蒙：位移只给进入页，下层不跟着动） -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <alpha
+        android:duration="350"
+        android:fromAlpha="1.0"
+        android:toAlpha="1.0" />
+</set>
