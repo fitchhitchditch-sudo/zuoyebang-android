@@ -20,9 +20,3 @@
 - **多平台隔离对账**：按 `ykt_` / `mooc_` / `unipus_` / `51_` 命名空间隔离，同步单个平台不会误删其他平台或手动添加的作业。
 - **计划时间 & 强提醒**：长按作业设置预计完成时间（严格早于截止时间），支持独立通知提醒与桌面小组件倒计时。
 - **编译期加固工具链**：`tools/StringGuard.java` 对源码字符串进行流密码加密，配合 `proguard-rules.pro`（R8 全模式混淆）与 `aapt2 optimize` 资源名/路径混淆。
-
-## 安全与开源说明
-
-- 开源仓库中已清空 [Secrets.java](src/com/lzu/cxhw/Secrets.java) 内的内置 DeepSeek API Key，并排除了签名证书与编译产物。
-- 如需自行启用 AI 摘要/评分，可在 `Secrets.java` 中填入经 `MASK` 异或后的密钥字节，或修改 `Summarizer.java` 对接自己的 OpenAI 兼容接口。
-- 本项目仅用于个人学习任务与日程整理，请遵守各教学平台的使用规范。
