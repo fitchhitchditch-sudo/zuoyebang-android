@@ -65,6 +65,11 @@ public final class Prefs {
     public boolean proofConsent = false;
     /** 小组件右半边那句话（由这里缓存，组件更新时直接读） */
     public String cheerLine = "";
+    /** 手表同步（Zero-GMS 蓝牙 SPP + 局域网兜底） */
+    public boolean watchSyncEnabled = true;
+    public boolean watchKeepAlive = false;
+    public String watchMac = "";
+    public long lastWatchSyncAt = 0L;
 
     private final SharedPreferences sp;
     private Map<String, Object> saved;
@@ -121,6 +126,10 @@ public final class Prefs {
         doneLog = sp.getString("done_log", "[]");
         proofConsent = sp.getBoolean("proof_consent", false);
         cheerLine = sp.getString("cheer_line", "");
+        watchSyncEnabled = sp.getBoolean("watch_sync_enabled", true);
+        watchKeepAlive = sp.getBoolean("watch_keep_alive", false);
+        watchMac = sp.getString("watch_mac", "");
+        lastWatchSyncAt = sp.getLong("last_watch_sync_at", 0L);
         saved = values();
     }
 
@@ -171,6 +180,10 @@ public final class Prefs {
         values.put("done_log", doneLog == null || doneLog.length() == 0 ? "[]" : doneLog);
         values.put("proof_consent", proofConsent);
         values.put("cheer_line", cheerLine == null ? "" : cheerLine);
+        values.put("watch_sync_enabled", watchSyncEnabled);
+        values.put("watch_keep_alive", watchKeepAlive);
+        values.put("watch_mac", watchMac == null ? "" : watchMac);
+        values.put("last_watch_sync_at", lastWatchSyncAt);
         return values;
     }
 

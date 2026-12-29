@@ -318,6 +318,7 @@ public final class CalendarSyncer {
                 }
             }
             a.eventId = record.optBoolean("pendingWrite") ? 0L : record.optLong("eid");
+            if (p.watchSyncEnabled) { WatchBridge.pushToWatchAsync(ctx); }
             return true;
         } catch (Exception e) {
             Logx.w("save entry failed: " + e);
@@ -703,6 +704,7 @@ public final class CalendarSyncer {
             Assignment entry = Assignment.fromRecord(key, v);
             Nag.plan(ctx, p, key, entry.courseName, entry.displayName(), planMs);
             Logx.i("planned " + key + " at " + Parse.fmtDateTime(planMs));
+            if (p.watchSyncEnabled) { WatchBridge.pushToWatchAsync(ctx); }
             return true;
         } catch (Exception e) {
             Logx.w("setPlanned failed: " + e);
@@ -855,6 +857,7 @@ public final class CalendarSyncer {
         }
         Nag.forget(ctx, p, key);
         Logx.i("deleteOne key=" + key + " removed=" + n);
+        if (p.watchSyncEnabled) { WatchBridge.pushToWatchAsync(ctx); }
         return n;
     }
 

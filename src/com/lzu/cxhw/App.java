@@ -4,7 +4,7 @@ import android.app.Application;
 
 public class App extends Application {
     /** 与 AndroidManifest 里的 versionName 一致，诊断日志一开头就能看出跑的是哪一版。 */
-    public static final String VERSION = "2.18.3";
+    public static final String VERSION = "2.19.0";
     private static App sInstance;
 
     public static App get() {

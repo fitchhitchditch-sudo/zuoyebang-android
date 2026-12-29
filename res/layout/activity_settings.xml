@@ -395,6 +395,81 @@
                     android:textColor="@color/text"
                     android:textSize="12.5sp" />
             </LinearLayout>
+            <!-- 手表同步（国行三星 Watch 7）液态玻璃卡 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_glass_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:background="@drawable/bg_avatar_ring"
+                        android:gravity="center"
+                        android:text="⌚"
+                        android:textSize="22sp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="手表同步（三星 Watch 7）"
+                            android:textColor="@color/text"
+                            android:textSize="15.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvWatchSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="蓝牙直连免 GMS · 同步后自动推送"
+                            android:textColor="@color/text_dim"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btnWatchPush"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_chip_action"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingLeft="14dp"
+                        android:paddingTop="8dp"
+                        android:paddingRight="14dp"
+                        android:paddingBottom="8dp"
+                        android:text="立即推送"
+                        android:textColor="@color/text"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <CheckBox
+                    android:id="@+id/cbWatchKeepAlive"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="后台常驻等待手表自动拉取（静默通知）"
+                    android:textColor="@color/text"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
             <TextView
                 style="@style/SectionLabel"
                 android:text="提醒规则" />

@@ -714,59 +714,81 @@ public final class ChaoxingClient {
     /** 作业列表（无截止时间，只有名字/状态/详情链接）。 */
     public List<Assignment> works(Course c) {
         List<Assignment> out = new ArrayList<Assignment>();
-        String url = WORK_LIST + "?courseId=" + c.courseId + "&classId=" + c.classId + "&cpi=" + c.cpi
-                + "&ut=s&openc=" + enc(c.openc) + "&enc=" + enc(c.workEnc) + "&t=" + System.currentTimeMillis()
-                + "&stuenc=" + enc(c.enc) + "&isdisplaytable=2";
+        java.util.Set<String> seenIds = new java.util.HashSet<String>();
         String referer = COURSE_MIDDLE + "?courseid=" + c.courseId + "&clazzid=" + c.classId + "&cpi=" + c.cpi + "&ismooc2=1&v=2";
-        Http.Resp r = Http.getPc(url, cookie, referer);
-        Logx.i("worklist[" + c.name + "]: " + r.brief());
-        Logx.raw("worklist_" + c.courseId, r.body);
-        checkRisk(r);
-        if (!r.ok() || riskBlocked || Parse.containsAny(r.body, "没有此页面访问权限", "请先登录")) {
-            partial = true;
-            return out;
-        }
         boolean validRows = true;
-        // 直接按 li 切块解析：找 data="..." 的 li
-        Matcher m = Pattern.compile("(?is)<li[^>]*data=\"([^\"]+)\"[^>]*>(.*?)</li>").matcher(r.body);
-        while (m.find()) {
-            String dataRaw = Parse.decodeEntities(m.group(1));
-            String dataUrl;
-            try {
-                dataUrl = URLDecoder.decode(dataRaw, "UTF-8");
-            } catch (Exception e) {
-                dataUrl = dataRaw;
+        Pattern liPat = Pattern.compile("(?is)<li[^>]*\\bdata\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</li>");
+
+        for (int page = 1; page <= 3; page++) {
+            if (riskBlocked) { break; }
+            String url = WORK_LIST + "?courseId=" + c.courseId + "&classId=" + c.classId + "&cpi=" + c.cpi
+                    + "&ut=s&openc=" + enc(c.openc) + "&enc=" + enc(c.workEnc) + "&t=" + System.currentTimeMillis()
+                    + "&stuenc=" + enc(c.enc) + "&isdisplaytable=2&pageNum=" + page;
+            Http.Resp r = Http.getPc(url, cookie, referer);
+            Logx.i("worklist[" + c.name + " p" + page + "]: " + r.brief());
+            if (page == 1) {
+                Logx.raw("worklist_" + c.courseId, r.body);
             }
-            String inner = m.group(2);
-            Assignment a = new Assignment();
-            a.courseId = c.courseId;
-            a.classId = c.classId;
-            a.personId = c.personId;
-            a.courseName = c.name;
-            a.cover = c.cover;
-            String name = firstP(inner, "overHidden2");
-            if (name.length() == 0) {
-                name = firstP(inner, "overHidden");
+            checkRisk(r);
+            if (!r.ok() || riskBlocked || Parse.containsAny(r.body, "没有此页面访问权限", "请先登录")) {
+                partial = true;
+                break;
             }
-            if (name.length() == 0) {
-                name = Parse.stripHtml(inner);
+            int pageCount = 0;
+            int addedNew = 0;
+            Matcher m = liPat.matcher(r.body);
+            while (m.find()) {
+                pageCount++;
+                String dataRaw = Parse.decodeEntities(m.group(1));
+                String dataUrl;
+                try {
+                    dataUrl = URLDecoder.decode(dataRaw, "UTF-8");
+                } catch (Exception e) {
+                    dataUrl = dataRaw;
+                }
+                String inner = m.group(2);
+                Assignment a = new Assignment();
+                a.courseId = c.courseId;
+                a.classId = c.classId;
+                a.personId = c.personId;
+                a.courseName = c.name;
+                a.cover = c.cover;
+                String name = firstP(inner, "overHidden2");
+                if (name.length() == 0) {
+                    name = firstP(inner, "overHidden");
+                }
+                if (name.length() == 0) {
+                    name = Parse.stripHtml(inner);
+                }
+                a.name = Parse.oneLine(name);
+                a.status = Parse.oneLine(firstP(inner, "status"));
+                a.url = dataUrl.startsWith("http") ? dataUrl
+                        : "https://mooc1.chaoxing.com" + (dataUrl.startsWith("/") ? "" : "/") + dataUrl;
+                a.workId = queryOf(a.url, "workId");
+                if (a.workId.length() == 0) {
+                    a.workId = queryOf(dataUrl, "workId");
+                }
+                if (a.name.length() == 0) {
+                    validRows = false;
+                    continue;
+                }
+                if (a.workId.isEmpty()) {
+                    validRows = false;
+                } else if (!seenIds.add(a.workId)) {
+                    continue;
+                }
+                // 直接从列表卡片文本解析截止时间/倒计时（数学作业常自带剩余时间或截止日期）
+                parseTimes(Parse.stripHtml(inner), a);
+                if (a.deadlineMs <= 0L) {
+                    parseTimesFromRawHtml(inner, a);
+                }
+                out.add(a);
+                addedNew++;
             }
-            a.name = Parse.oneLine(name);
-            a.status = Parse.oneLine(firstP(inner, "status"));
-            a.url = dataUrl.startsWith("http") ? dataUrl
-                    : "https://mooc1.chaoxing.com" + (dataUrl.startsWith("/") ? "" : "/") + dataUrl;
-            a.workId = queryOf(a.url, "workId");
-            if (a.workId.length() == 0) {
-                a.workId = queryOf(dataUrl, "workId");
+            if (pageCount < 10 || addedNew == 0) {
+                break;
             }
-            if (a.name.length() == 0) {
-                validRows = false;
-                continue;
-            }
-            if (a.workId.isEmpty()) {
-                validRows = false;
-            }
-            out.add(a);
+            pace();
         }
         // 无法识别的页面（含登录跳转）不能作为课程已清空的依据。
         if (validRows && !out.isEmpty() && c.courseId != null && !c.courseId.isEmpty()) {
@@ -810,6 +832,7 @@ public final class ChaoxingClient {
             return false;
         }
         parseTimes(text, a);
+        if (a.deadlineMs <= 0L) { parseTimesFromRawHtml(r.body, a); }
         {
             a.courseName = betterCourse(a.courseName, nameFromHtml(r.body));
         }
@@ -841,14 +864,32 @@ public final class ChaoxingClient {
         return true;
     }
 
-    /** 从详情页/通知正文里抠起止时间（纯函数，便于离线测试）。 */
+    /** 从详情页/列表卡片原始 HTML（含隐藏 input / script JSON）兜底抠截止时间。 */
+    static boolean parseTimesFromRawHtml(String html, Assignment a) {
+        if (html == null || html.length() == 0) {
+            return false;
+        }
+        Matcher m = Pattern.compile(
+                "(?i)(?:endTime|workEndTime|taskendtime|finishTime|limitTime|deadline)[\"']?\\s*[:=]\\s*[\"']?(\\d{10,13}|20\\d{2}\\s*[-/.年]\\s*\\d{1,2}\\s*[-/.月]\\s*\\d{1,2}\\s*日?[\\sT]+\\d{1,2}[:：]\\d{1,2})").matcher(html);
+        while (m.find()) {
+            String raw = m.group(1).trim().replace('T', ' ');
+            Long v = raw.matches("\\d{10,13}") ? normalizeEpoch(Long.parseLong(raw)) : Parse.timeMillis(raw);
+            if (v != null && v > 1577836800000L && v < 4102444800000L) {
+                a.deadlineMs = v;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 从详情页/通知正文/列表卡片文本里抠起止时间（支持多种标签、分隔符与相对剩余时间兜底）。 */
     static boolean parseTimes(String text, Assignment a) {
         if (text == null || text.length() == 0) {
             return false;
         }
-        // 1) 带年份：作答时间：2026-11-27 10:10 至 2026-12-14 10:10
+        // 1) 带年份范围：作答时间/提交时间/开放时间/有效时间：2026-11-27 10:10 至/到/~/— 2026-12-14 10:10
         Matcher y = Pattern.compile(
-                "作答时间[:：]\\s*(\\d{4})\\s*[-/]\\s*(\\d{1,2})\\s*[-/]\\s*(\\d{1,2})\\s+(\\d{1,2})[:：](\\d{1,2})\\s*至\\s*(\\d{4})\\s*[-/]\\s*(\\d{1,2})\\s*[-/]\\s*(\\d{1,2})\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
+                "(?:作答时间|提交时间|开放时间|有效时间)[:：]?\\s*(\\d{4})\\s*[-/.年]\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*日?\\s+(\\d{1,2})[:：](\\d{1,2})\\s*(?:至|到|~|—|–|-)\\s*(\\d{4})\\s*[-/.年]\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*日?\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
         if (y.find()) {
             a.startMs = ymd(Integer.parseInt(y.group(1)), Integer.parseInt(y.group(2)),
                     Integer.parseInt(y.group(3)), Integer.parseInt(y.group(4)), Integer.parseInt(y.group(5)));
@@ -856,9 +897,9 @@ public final class ChaoxingClient {
                     Integer.parseInt(y.group(8)), Integer.parseInt(y.group(9)), Integer.parseInt(y.group(10)));
             return true;
         }
-        // 2) 不带年份：作答时间: 11-27 10:10 至 12-14 10:10
+        // 2) 不带年份范围：11-27 10:10 至/到/~ 12-14 10:10
         Matcher m = Pattern.compile(
-                "作答时间[:：]\\s*(\\d{1,2})\\s*-\\s*(\\d{1,2})\\s+(\\d{1,2})[:：](\\d{1,2})\\s*至\\s*(\\d{1,2})\\s*-\\s*(\\d{1,2})\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
+                "(?:作答时间|提交时间|开放时间|有效时间)[:：]?\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*日?\\s+(\\d{1,2})[:：](\\d{1,2})\\s*(?:至|到|~|—|–|-)\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*日?\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
         if (m.find()) {
             a.startMs = guessYear(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
                     Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)));
@@ -866,7 +907,7 @@ public final class ChaoxingClient {
                     Integer.parseInt(m.group(7)), Integer.parseInt(m.group(8)));
             return true;
         }
-        // 3) 通知正文常见：开始时间：2026-11-27 10:10 / 结束时间：2026-12-14 10:10（带或不带年份）
+        // 3) 独立开始/截止标签
         Long st = findStart(text);
         Long dl = findDeadline(text);
         boolean got = false;
@@ -878,16 +919,33 @@ public final class ChaoxingClient {
             a.deadlineMs = dl;
             got = true;
         }
+        // 4) 相对倒计时兜底（如「剩余 2 天 5 小时」「还剩 38 分钟」）
+        if (a.deadlineMs <= 0L) {
+            Matcher rel = Pattern.compile(
+                    "(?:剩余时间|剩余|还剩|距离截止)[^\\d\\n]{0,6}(?:(\\d{1,3})\\s*天)?\\s*(?:(\\d{1,2})\\s*(?:小时|时))?\\s*(?:(\\d{1,2})\\s*(?:分钟|分))?").matcher(text);
+            if (rel.find()) {
+                String ds = rel.group(1), hs = rel.group(2), ms = rel.group(3);
+                if (ds != null || hs != null || ms != null) {
+                    long delta = (ds == null ? 0L : Long.parseLong(ds) * 86400000L)
+                            + (hs == null ? 0L : Long.parseLong(hs) * 3600000L)
+                            + (ms == null ? 0L : Long.parseLong(ms) * 60000L);
+                    if (delta > 0L && delta < 365L * 86400000L) {
+                        a.deadlineMs = System.currentTimeMillis() + delta;
+                        got = true;
+                    }
+                }
+            }
+        }
         return got;
     }
 
     private static Long findStart(String text) {
-        Matcher y = Pattern.compile("(?:开始时间|起始时间|发布时间|开始)[:：]?\\s*(\\d{4})\\s*[-/]\\s*(\\d{1,2})\\s*[-/]\\s*(\\d{1,2})\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
+        Matcher y = Pattern.compile("(?:开始时间|起始时间|发布时间|开始)[:：]?\\s*(\\d{4})\\s*[-/.年]\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*日?\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
         if (y.find()) {
             return ymd(Integer.parseInt(y.group(1)), Integer.parseInt(y.group(2)),
                     Integer.parseInt(y.group(3)), Integer.parseInt(y.group(4)), Integer.parseInt(y.group(5)));
         }
-        Matcher m = Pattern.compile("(?:开始时间|起始时间|发布时间|开始)[:：]?\\s*([0-9]{1,2}[-/月][0-9]{1,2}[日]?\\s*[0-9]{1,2}[:：][0-9]{1,2})").matcher(text);
+        Matcher m = Pattern.compile("(?:开始时间|起始时间|发布时间|开始)[:：]?\\s*([0-9]{1,2}[-/.月][0-9]{1,2}[日]?\\s*[0-9]{1,2}[:：][0-9]{1,2})").matcher(text);
         if (m.find()) {
             return Parse.timeMillis(m.group(1));
         }
@@ -895,12 +953,12 @@ public final class ChaoxingClient {
     }
 
     private static Long findDeadline(String text) {
-        Matcher y = Pattern.compile("(?:截止时间|结束时间|deadline)[:：]?\\s*(\\d{4})\\s*[-/]\\s*(\\d{1,2})\\s*[-/]\\s*(\\d{1,2})\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
+        Matcher y = Pattern.compile("(?i)(?:截止时间|结束时间|截止日期|提交截止|作答截止|到期时间|关闭时间|最晚提交|deadline)[:：]?\\s*(\\d{4})\\s*[-/.年]\\s*(\\d{1,2})\\s*[-/.月]\\s*(\\d{1,2})\\s*日?\\s+(\\d{1,2})[:：](\\d{1,2})").matcher(text);
         if (y.find()) {
             return ymd(Integer.parseInt(y.group(1)), Integer.parseInt(y.group(2)),
                     Integer.parseInt(y.group(3)), Integer.parseInt(y.group(4)), Integer.parseInt(y.group(5)));
         }
-        Matcher m = Pattern.compile("(?:截止时间|结束时间|截止|deadline)[:：]?\\s*([0-9]{1,2}[-/月][0-9]{1,2}[日]?\\s*[0-9]{1,2}[:：][0-9]{1,2})").matcher(text);
+        Matcher m = Pattern.compile("(?i)(?:截止时间|结束时间|截止日期|提交截止|作答截止|到期时间|关闭时间|最晚提交|截止|deadline)[:：]?\\s*([0-9]{1,2}[-/.月][0-9]{1,2}[日]?\\s*[0-9]{1,2}[:：][0-9]{1,2})").matcher(text);
         if (m.find()) {
             return Parse.timeMillis(m.group(1));
         }
@@ -940,7 +998,7 @@ public final class ChaoxingClient {
      */
     public List<Assignment> noticeWorks() {
         List<Assignment> out = new ArrayList<Assignment>();
-        String form = "type=0&notice_type=0&lastValue=&sort=0&folderUUID=&kw=&pageSize=20";
+        String form = "type=0&notice_type=0&lastValue=&sort=0&folderUUID=&kw=&pageSize=40";
         Http.Resp r = Http.postFormPc(NOTICE_LIST, cookie, "https://notice.chaoxing.com/pc/notice/myNotice", form);
         Logx.i("notice: " + r.brief());
         Logx.raw("notice_list", r.body);

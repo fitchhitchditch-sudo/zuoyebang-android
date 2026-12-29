@@ -328,16 +328,6 @@ public final class SyncEngine {
             if (ChaoxingClient.sameAssignment(target, other)) {
                 return true;
             }
-            if (target.deadlineMs > 0 && other.deadlineMs > 0
-                    && Math.abs(target.deadlineMs - other.deadlineMs) <= 120000L) {
-                String ca = Parse.oneLine(target.courseName);
-                String cb = Parse.oneLine(other.courseName);
-                if (ca.length() == 0 || cb.length() == 0 || ca.equals(cb)
-                        || ChaoxingClient.courseNameScore(ca, null) < 0
-                        || ChaoxingClient.courseNameScore(cb, null) < 0) {
-                    return true;
-                }
-            }
         }
         return false;
     }
@@ -364,6 +354,9 @@ public final class SyncEngine {
         p.lastSyncResult = r.message;
         p.save();
         CxhwWidget.updateAll(ctx);
+        if (p.watchSyncEnabled) {
+            WatchBridge.pushToWatchAsync(ctx);
+        }
         Logx.i("sync done in " + (System.currentTimeMillis() - t0) + "ms: " + r.message);
     }
 
@@ -381,7 +374,7 @@ public final class SyncEngine {
             return false;
         }
         long t = c.optLong("t", 0L);
-        return t > 0 && now - t < FRESH_MS && c.has("det");
+        return t > 0 && now - t < FRESH_MS && c.has("det") && c.optLong("d", 0L) > 0L;
     }
 
     private static void fillFromCache(Assignment a, JSONObject cache) {
@@ -411,7 +404,7 @@ public final class SyncEngine {
             JSONObject c = new JSONObject();
             c.put("s", a.startMs);
             c.put("d", a.deadlineMs);
-            c.put("t", now);
+            c.put("t", a.deadlineMs > 0L ? now : 0L);
             String det = a.detail == null ? "" : a.detail;
             if (det.length() > 4000) {
                 det = det.substring(0, 4000);

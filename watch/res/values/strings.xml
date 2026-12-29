@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">作业帮</string>
+    <string name="tile_label">作业帮 · 最近作业</string>
+    <string name="tile_desc">在手表卡片显示即将截止的作业与倒计时</string>
+    <string name="comp_label">作业帮待办</string>
+</resources>

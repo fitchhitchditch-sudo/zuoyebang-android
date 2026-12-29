@@ -367,6 +367,7 @@ public class ProofActivity extends Activity {
                         btnSubmit.setEnabled(false);
                         btnSubmit.setAlpha(0.5f);
                         CxhwWidget.updateAll(ProofActivity.this);
+                if (p.watchSyncEnabled) { WatchBridge.pushToWatchAsync(ProofActivity.this); }
                     }
                 });
             }

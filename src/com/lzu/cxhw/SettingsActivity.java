@@ -34,6 +34,8 @@ public class SettingsActivity extends Activity {
     private TextView tvMoocName, tvMoocSub, btnMoocLogin, btnMoocLogout;
     private TextView tvUnipusName, tvUnipusSub, btnUnipusLogin, btnUnipusLogout;
     private TextView tvKt51Name, tvKt51Sub, btnKt51Login, btnKt51Logout;
+    private TextView tvWatchSub, btnWatchPush;
+    private CheckBox cbWatchKeepAlive;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,6 +71,9 @@ public class SettingsActivity extends Activity {
         tvKt51Sub = (TextView) findViewById(R.id.tvKt51Sub);
         btnKt51Login = (TextView) findViewById(R.id.btnKt51Login);
         btnKt51Logout = (TextView) findViewById(R.id.btnKt51Logout);
+        tvWatchSub = (TextView) findViewById(R.id.tvWatchSub);
+        btnWatchPush = (TextView) findViewById(R.id.btnWatchPush);
+        cbWatchKeepAlive = (CheckBox) findViewById(R.id.cbWatchKeepAlive);
         btnManualEntry = (Button) findViewById(R.id.btnManualEntry);
         tvSettingsTitle = (TextView) findViewById(R.id.tvSettingsTitle);
         tvUserName = (TextView) findViewById(R.id.tvUserName);
@@ -199,6 +204,46 @@ public class SettingsActivity extends Activity {
             @Override
             public void run() {
                 Prefs.get(SettingsActivity.this).logoutKt51();
+            }
+        });
+        cbWatchKeepAlive.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Prefs p = Prefs.get(SettingsActivity.this);
+                p.watchKeepAlive = cbWatchKeepAlive.isChecked();
+                p.save();
+                WatchSyncService.stop(SettingsActivity.this);
+                if (p.watchSyncEnabled) {
+                    WatchSyncService.ensureRunning(SettingsActivity.this);
+                }
+            }
+        });
+        btnWatchPush.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (android.os.Build.VERSION.SDK_INT >= 31
+                        && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 201);
+                    Toast.makeText(SettingsActivity.this, "请先允许「附近设备 / 蓝牙」权限", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                WatchSyncService.ensureRunning(SettingsActivity.this);
+                btnWatchPush.setText("推送中…");
+                btnWatchPush.setEnabled(false);
+                WatchBridge.pushToWatchAsync(SettingsActivity.this, new WatchBridge.PushCallback() {
+                    @Override
+                    public void onDone(final boolean ok, final String message) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                btnWatchPush.setText("立即推送");
+                                btnWatchPush.setEnabled(true);
+                                Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+                                load();
+                            }
+                        });
+                    }
+                });
             }
         });
         btnManualEntry.setOnClickListener(new View.OnClickListener() {
@@ -392,11 +437,25 @@ public class SettingsActivity extends Activity {
             btnKt51Login.setText("登录");
             btnKt51Logout.setVisibility(View.GONE);
         }
+        cbWatchKeepAlive.setChecked(p.watchKeepAlive);
+        String ip = WatchBridge.getLocalIpAddress();
+        String wt;
+        if (!WatchBridge.hasBtPermission(this)) {
+            wt = "未授蓝牙权限（点「立即推送」授权）";
+        } else if (p.lastWatchSyncAt > 0L) {
+            wt = "上次同步 " + Parse.fmtDateTime(p.lastWatchSyncAt);
+        } else {
+            wt = "蓝牙监听就绪";
+        }
+        tvWatchSub.setText(wt + (ip.length() > 0 ? " · IP " + ip : ""));
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (Prefs.get(this).watchSyncEnabled) {
+            WatchSyncService.ensureRunning(this);
+        }
         load();
     }
 

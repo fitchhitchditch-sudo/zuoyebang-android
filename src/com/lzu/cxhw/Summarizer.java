@@ -247,7 +247,7 @@ public final class Summarizer {
                     + "\n作业要求片段：" + safe(detail).substring(0, Math.min(600, safe(detail).length()))
                     + "\n学生拍照识别出的文字：\n" + text.substring(0, Math.min(1500, text.length()))
                     + "\n只回答一个词：相关 或 无关。判断标准：这段文字是不是在解答/完成这门课的这份作业"
-                    + "（有题目、步骤、答案、公式、笔记都算相关；只拍到桌面、其他科作业、聊天记录、空白算无关）。";
+                    + "（有题目、步骤、答案、公式、笔记都算相关；对于数学/高数/线代/概率/物理/化学等理工科作业，手写公式或推导经免费 OCR 识别常出现符号残缺、乱码数字或只认出「解/证/答/= /sin/cos/lim/dx」等片段，只要看出是在做题演算就判相关；只有明显拍到桌面、聊天记录、风景、空白或其他无关科目才判无关）。";
             String r = chat(p, "你是严格但公正的作业审核员，只输出「相关」或「无关」两个词之一。", user, 16);
             if (r != null) {
                 String t = r.trim();
@@ -281,6 +281,11 @@ public final class Summarizer {
                     return true;
                 }
             }
+        }
+        String cn = safe(course) + " " + safe(name);
+        if (cn.matches(".*(数学|高数|线代|代数|概率|微积分|复变|物理|化学|方程|力学|几何|统计|分析).*")
+                && hay.matches("(?is).*(?:[=＋+×÷∫∑lim]|\\b(?:sin|cos|tan|ln|log|exp|dx|dy)\\b|解[:：]?|证明|答[:：]?).*")) {
+            return true;
         }
         return false;
     }

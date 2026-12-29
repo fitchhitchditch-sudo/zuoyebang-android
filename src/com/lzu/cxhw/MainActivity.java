@@ -353,6 +353,9 @@ public class MainActivity extends Activity {
         super.onResume();
         refreshStatus();
         minuteTick.run();
+        if (Prefs.get(this).watchSyncEnabled) {
+            WatchSyncService.ensureRunning(this);
+        }
     }
 
     @Override
@@ -425,6 +428,11 @@ public class MainActivity extends Activity {
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             need.add("android.permission.POST_NOTIFICATIONS");
         }
+        if (Build.VERSION.SDK_INT >= 31
+                && Prefs.get(this).watchSyncEnabled
+                && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) {
+            need.add("android.permission.BLUETOOTH_CONNECT");
+        }
         if (!need.isEmpty()) {
             requestPermissions(need.toArray(new String[0]), 100);
         }
@@ -436,6 +444,9 @@ public class MainActivity extends Activity {
         refreshStatus();
         if (code == 100 && CalendarSyncer.hasPermission(this)) {
             Toast.makeText(this, "权限已给，可以点「立即同步」了", Toast.LENGTH_SHORT).show();
+        }
+        if (Prefs.get(this).watchSyncEnabled && WatchBridge.hasBtPermission(this)) {
+            WatchSyncService.ensureRunning(this);
         }
     }
 
