@@ -44,9 +44,10 @@ public final class WatchRemindScheduler {
     public static long nextNagAt(long now, long dl) {
         long d = dl - now;
         if (d <= 0L) { return 0L; }
-        if (d <= 15L * 60L * 1000L) { return Math.min(dl, now + 30000L); }
-        if (d <= 30L * 60L * 1000L) { return now + 60000L; }
-        if (d <= NAG_WINDOW) { return now + 15L * 60L * 1000L; }
+        // Doze-safe Wear OS cadence (avoids 30s wakeup storms & battery warnings)
+        if (d <= 15L * 60L * 1000L) { return Math.min(dl, now + 5L * 60L * 1000L); }
+        if (d <= 60L * 60L * 1000L) { return Math.min(dl, now + 10L * 60L * 1000L); }
+        if (d <= NAG_WINDOW) { return now + 20L * 60L * 1000L; }
         return dl - NAG_WINDOW;
     }
 
@@ -63,9 +64,12 @@ public final class WatchRemindScheduler {
         Context app = ctx.getApplicationContext();
         Set<String> prevKeys = WatchStore.getScheduledAlarmKeys(app);
         for (String pk : prevKeys) {
-            cancelAllKinds(app, pk);
+            // Preserve user-triggered 15-minute snooze alarms across sync rebuilds!
+            cancelOne(app, reqCode(pk, "ms"), WatchRemindReceiver.ACTION_MILESTONE, "ms", pk);
+            cancelOne(app, reqCode(pk, "plan"), WatchRemindReceiver.ACTION_PLAN, "plan", pk);
+            cancelOne(app, reqCode(pk, "nag"), WatchRemindReceiver.ACTION_NAG, "nag", pk);
         }
-        if (!WatchStore.notifyEnabled(app)) {
+        if (!WatchStore.notifyEnabled(app) || !WatchNotifier.hasPermission(app)) {
             WatchStore.setScheduledAlarmKeys(app, new HashSet<String>());
             return;
         }
@@ -196,9 +200,11 @@ public final class WatchRemindScheduler {
             i.setAction(action);
             i.setData(new Uri.Builder().scheme("zybwatch").authority(auth).appendPath(key).build());
             PendingIntent pi = PendingIntent.getBroadcast(ctx, req, i,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            am.cancel(pi);
-            pi.cancel();
+                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+            if (pi != null) {
+                am.cancel(pi);
+                pi.cancel();
+            }
         } catch (Throwable ignored) {
         }
     }

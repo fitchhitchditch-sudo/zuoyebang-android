@@ -1,6 +1,9 @@
 package com.lzu.cxhw;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -13,7 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
-import android.util.TypedValue;
+import android.util.DisplayMetrics;
 import android.view.Choreographer;
 import android.view.View;
 
@@ -22,33 +25,31 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
 
-/**
- * 固定在圆形表盘视口最顶层的 Wear OS 原生 HUD 叠层（Iter 3）：
- * - 上下边缘柔和渐变光幕（保护弧形时钟清晰可读，消除白底软件阴影残留）
- * - 顶部弧形 TimeText（13sp FONT_MEDIUM, tnum, letterSpacing 0.08, 尊重系统 12/24 小时制与时区，整分对齐刷新）
- * - 右侧 SweepGradient 霓虹光晕弧形 PositionIndicator（含越界压缩反馈）
- * - 彻底消除 1.4s 静止期 60fps 空转：到达 1.0 后立即停用 Choreographer，改为单次定时触发淡出
- */
+/** Wear OS 固定视口弧形 HUD（修复返回页面滚动条常驻、越界归一化、BroadcastReceiver 零漂移时钟与快速淡出）。 */
 public class WatchBezelHudView extends View {
 
     private final float density;
+    private final boolean isRound;
     private final Paint timePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint topScrimPaint = new Paint();
     private final Paint bottomScrimPaint = new Paint();
-    private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF arcRect = new RectF();
     private final RectF timeRect = new RectF();
     private final Path timePath = new Path();
     private final Handler hudHandler = new Handler(Looper.getMainLooper());
+    private final Date nowDate = new Date();
 
+    private SimpleDateFormat cachedSdf;
+    private String cachedSdfKey = "";
+    private float timeTextOffset = 0f;
+    private float timePathInset = 0f;
     private String timeStr = "";
     private int scrollY = 0;
     private float maxScrollY = 0f;
     private int viewportH = 0;
-    private float overscroll = 0f;
+    private float overscrollNorm = 0f; // [-1, +1] normalized EdgeEffect stretch
     private float barAlpha = 0f;
     private float targetBarAlpha = 0f;
     private long lastScrollAt = 0L;
@@ -56,14 +57,12 @@ public class WatchBezelHudView extends View {
     private boolean fadeLoopRunning = false;
     private boolean windowVisible = false;
     private boolean ambientMode = false;
+    private boolean receiverRegistered = false;
 
-    private final Runnable clockTick = new Runnable() {
+    private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
         @Override
-        public void run() {
-            if (!isAttachedToWindow() || !windowVisible) { return; }
-            refreshTimeText();
-            invalidate();
-            scheduleNextClockTick();
+        public void onReceive(Context context, Intent intent) {
+            refreshTime();
         }
     };
 
@@ -94,7 +93,7 @@ public class WatchBezelHudView extends View {
             }
             lastFadeNanos = frameTimeNanos;
 
-            float rate = (targetBarAlpha > barAlpha) ? 18f : 4.2f;
+            float rate = (targetBarAlpha > barAlpha) ? 22f : 9.0f;
             float factor = 1f - (float) Math.exp(-rate * dt);
             float diff = targetBarAlpha - barAlpha;
             if (Math.abs(diff) > 0.012f) {
@@ -107,9 +106,8 @@ public class WatchBezelHudView extends View {
                 lastFadeNanos = 0L;
                 invalidate();
                 if (targetBarAlpha > 0.5f) {
-                    // 到达完全不透明后立刻停止 Choreographer，改为单次定时触发淡出（零空转！）
                     long elapsed = SystemClock.uptimeMillis() - lastScrollAt;
-                    long wait = Math.max(80L, 1400L - elapsed);
+                    long wait = Math.max(80L, 1500L - elapsed);
                     hudHandler.removeCallbacks(startFadeOut);
                     hudHandler.postDelayed(startFadeOut, wait);
                 }
@@ -119,41 +117,37 @@ public class WatchBezelHudView extends View {
 
     public WatchBezelHudView(Context ctx) {
         super(ctx);
-        density = ctx.getResources().getDisplayMetrics().density;
+        DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+        density = dm.density;
+        isRound = ctx.getResources().getConfiguration().isScreenRound();
         setClickable(false);
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
 
-        float textPx = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP, 13f, ctx.getResources().getDisplayMetrics());
+        float cappedScale = Math.min(dm.scaledDensity / Math.max(0.1f, dm.density), 1.12f);
+        float textPx = 14.5f * density * cappedScale;
         timePaint.setTypeface(WatchMotion.FONT_MEDIUM);
         timePaint.setTextSize(textPx);
         timePaint.setTextAlign(Paint.Align.CENTER);
-        timePaint.setLetterSpacing(0.08f);
+        timePaint.setLetterSpacing(0.02f);
         timePaint.setFontFeatureSettings("tnum");
         timePaint.setColor(0xEE2B224A);
 
-        rimPaint.setStyle(Paint.Style.STROKE);
-        rimPaint.setStrokeCap(Paint.Cap.ROUND);
-        rimPaint.setStrokeWidth(4.4f * density);
-        rimPaint.setColor(0x1E261F3E);
+        Paint.FontMetrics fm = timePaint.getFontMetrics();
+        timeTextOffset = -(fm.ascent + fm.descent) * 0.5f;
+        timePathInset = 3.5f * density + (fm.descent - fm.ascent) * 0.5f;
 
         trackPaint.setStyle(Paint.Style.STROKE);
         trackPaint.setStrokeCap(Paint.Cap.ROUND);
-        trackPaint.setStrokeWidth(3.0f * density);
-        trackPaint.setColor(0x66FFFFFF);
-
-        glowPaint.setStyle(Paint.Style.STROKE);
-        glowPaint.setStrokeCap(Paint.Cap.ROUND);
-        glowPaint.setStrokeWidth(7.8f * density);
-        glowPaint.setColor(0x407C6CF8);
+        trackPaint.setStrokeWidth(3.2f * density);
+        trackPaint.setColor(0x38261F3E);
 
         thumbPaint.setStyle(Paint.Style.STROKE);
         thumbPaint.setStrokeCap(Paint.Cap.ROUND);
         thumbPaint.setStrokeWidth(3.4f * density);
         thumbPaint.setColor(0xFF7B6BFF);
 
-        refreshTimeText();
+        refreshTime();
     }
 
     public void setAmbientMode(boolean ambient) {
@@ -162,40 +156,63 @@ public class WatchBezelHudView extends View {
         invalidate();
     }
 
-    private void refreshTimeText() {
-        String pat = DateFormat.is24HourFormat(getContext()) ? "HH:mm" : "h:mm";
-        SimpleDateFormat sdf = new SimpleDateFormat(pat, Locale.getDefault());
-        sdf.setTimeZone(TimeZone.getDefault());
-        timeStr = sdf.format(new Date());
+    public void refreshTime() {
+        Locale loc = Locale.getDefault();
+        boolean is24 = DateFormat.is24HourFormat(getContext());
+        String tzId = TimeZone.getDefault().getID();
+        String key = loc.toLanguageTag() + "|" + is24 + "|" + tzId;
+        if (cachedSdf == null || !key.equals(cachedSdfKey)) {
+            String pat = DateFormat.getBestDateTimePattern(loc, is24 ? "Hm" : "hm");
+            if (pat == null) { pat = is24 ? "HH:mm" : "h:mm"; }
+            pat = pat.replaceAll("[^\\p{Alpha}]*a+[^\\p{Alpha}]*", "").trim();
+            if (pat.isEmpty()) { pat = is24 ? "HH:mm" : "h:mm"; }
+            cachedSdf = new SimpleDateFormat(pat, loc);
+            cachedSdf.setTimeZone(TimeZone.getDefault());
+            cachedSdfKey = key;
+        }
+        nowDate.setTime(System.currentTimeMillis());
+        timeStr = cachedSdf.format(nowDate);
+        invalidate();
     }
 
-    private void scheduleNextClockTick() {
-        hudHandler.removeCallbacks(clockTick);
-        long now = System.currentTimeMillis();
-        long delay = 60000L - (now % 60000L) + 120L;
-        hudHandler.postDelayed(clockTick, delay);
-    }
+    public void updateScroll(int scrollY, float maxScrollY, int viewportH, boolean active, float overscrollNorm) {
+        float clampedMax = Math.max(0f, maxScrollY);
+        float minScroll = 12f * density;
+        boolean scrollable = clampedMax > minScroll && viewportH > 0;
+        float clampedOver = scrollable ? Math.max(-1f, Math.min(1f, overscrollNorm)) : 0f;
 
-    public void updateScroll(int scrollY, float maxScrollY, int viewportH, boolean active) {
-        updateScroll(scrollY, maxScrollY, viewportH, active, 0f);
-    }
+        boolean changed = (this.scrollY != scrollY)
+                || Math.abs(this.maxScrollY - clampedMax) > 0.5f
+                || (this.viewportH != viewportH)
+                || Math.abs(this.overscrollNorm - clampedOver) > 0.002f;
 
-    public void updateScroll(int scrollY, float maxScrollY, int viewportH, boolean active, float overscroll) {
         this.scrollY = scrollY;
-        this.maxScrollY = Math.max(0f, maxScrollY);
+        this.maxScrollY = clampedMax;
         this.viewportH = viewportH;
-        this.overscroll = overscroll;
-        if (active && this.maxScrollY > 8f) {
+        this.overscrollNorm = clampedOver;
+
+        if (!scrollable) {
+            if (barAlpha > 0f || targetBarAlpha > 0f) {
+                hudHandler.removeCallbacks(startFadeOut);
+                barAlpha = 0f;
+                targetBarAlpha = 0f;
+                changed = true;
+            }
+            if (changed) { invalidate(); }
+            return;
+        }
+
+        if (active) {
             lastScrollAt = SystemClock.uptimeMillis();
             hudHandler.removeCallbacks(startFadeOut);
             targetBarAlpha = 1f;
             if (barAlpha >= 0.99f) {
-                hudHandler.postDelayed(startFadeOut, 1400L);
-                invalidate();
+                hudHandler.postDelayed(startFadeOut, 1500L);
             } else {
                 ensureFadeLoop();
             }
-        } else {
+            if (changed) { invalidate(); }
+        } else if (changed) {
             invalidate();
         }
     }
@@ -208,31 +225,56 @@ public class WatchBezelHudView extends View {
         }
     }
 
+    private void registerTimeReceiver() {
+        if (receiverRegistered) { return; }
+        try {
+            IntentFilter f = new IntentFilter();
+            f.addAction(Intent.ACTION_TIME_TICK);
+            f.addAction(Intent.ACTION_TIME_CHANGED);
+            f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            f.addAction(Intent.ACTION_LOCALE_CHANGED);
+            getContext().registerReceiver(timeReceiver, f);
+            receiverRegistered = true;
+        } catch (Throwable ignored) {}
+    }
+
+    private void unregisterTimeReceiver() {
+        if (!receiverRegistered) { return; }
+        try {
+            getContext().unregisterReceiver(timeReceiver);
+        } catch (Throwable ignored) {}
+        receiverRegistered = false;
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (w <= 0 || h <= 0) { return; }
-        float barInset = 7.5f * density;
-        arcRect.set(barInset, barInset, w - barInset, h - barInset);
+        float cx = w * 0.5f;
+        float cy = h * 0.5f;
+        float minR = Math.min(w, h) * 0.5f;
 
-        float timeInset = 15.5f * density;
-        timeRect.set(timeInset, timeInset, w - timeInset, h - timeInset);
+        float barR = minR - 6.0f * density;
+        arcRect.set(cx - barR, cy - barR, cx + barR, cy + barR);
+
+        float timeR = minR - timePathInset;
+        timeRect.set(cx - timeR, cy - timeR, cx + timeR, cy + timeR);
         timePath.reset();
         timePath.addArc(timeRect, 208f, 124f);
 
-        SweepGradient thumbGrad = new SweepGradient(w * 0.5f, h * 0.5f,
+        SweepGradient thumbGrad = new SweepGradient(cx, cy,
                 new int[]{0xFF58D8FF, 0xFF7C6CF8, 0xFFFF6AB8, 0xFF58D8FF},
                 new float[]{0f, 0.08f, 0.16f, 1f});
         Matrix m = new Matrix();
-        m.setRotate(-28f, w * 0.5f, h * 0.5f);
+        m.setRotate(-26f, cx, cy);
         thumbGrad.setLocalMatrix(m);
         thumbPaint.setShader(thumbGrad);
 
-        topScrimPaint.setShader(new LinearGradient(0f, 0f, 0f, 38f * density,
-                new int[]{0xCCF2EEFF, 0x66F5F0FF, 0x00F5F0FF},
-                new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-        bottomScrimPaint.setShader(new LinearGradient(0f, h - 28f * density, 0f, h,
-                new int[]{0x00F2EEFF, 0xAAF2EEFF},
+        topScrimPaint.setShader(new LinearGradient(0f, 0f, 0f, 34f * density,
+                new int[]{0x99F2EEFF, 0x44F5F0FF, 0x00F5F0FF},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        bottomScrimPaint.setShader(new LinearGradient(0f, h - 22f * density, 0f, h,
+                new int[]{0x00F2EEFF, 0x55F2EEFF},
                 null, Shader.TileMode.CLAMP));
     }
 
@@ -241,8 +283,8 @@ public class WatchBezelHudView extends View {
         super.onAttachedToWindow();
         windowVisible = (getWindowVisibility() == VISIBLE);
         if (windowVisible) {
-            refreshTimeText();
-            scheduleNextClockTick();
+            refreshTime();
+            registerTimeReceiver();
         }
     }
 
@@ -251,21 +293,23 @@ public class WatchBezelHudView extends View {
         super.onWindowVisibilityChanged(visibility);
         windowVisible = (visibility == VISIBLE);
         if (windowVisible) {
-            refreshTimeText();
-            scheduleNextClockTick();
+            refreshTime();
+            registerTimeReceiver();
         } else {
-            hudHandler.removeCallbacks(clockTick);
+            unregisterTimeReceiver();
             hudHandler.removeCallbacks(startFadeOut);
             fadeLoopRunning = false;
             lastFadeNanos = 0L;
             Choreographer.getInstance().removeFrameCallback(fadeCallback);
+            barAlpha = 0f;
+            targetBarAlpha = 0f;
         }
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        hudHandler.removeCallbacks(clockTick);
-        hudHandler.removeCallbacks(startFadeOut);
+        unregisterTimeReceiver();
+        hudHandler.removeCallbacksAndMessages(null);
         fadeLoopRunning = false;
         lastFadeNanos = 0L;
         Choreographer.getInstance().removeFrameCallback(fadeCallback);
@@ -278,48 +322,57 @@ public class WatchBezelHudView extends View {
         int h = getHeight();
         if (w <= 0 || h <= 0) { return; }
 
-        // 0. 顶部与底部柔和光幕（Ambient 模式下隐藏以节省 OLED 功耗）
+        float timeFactor = ambientMode ? 1f : (1f - Math.max(0f, Math.min(1f, scrollY / (28f * density))));
+
         if (!ambientMode) {
-            canvas.drawRect(0f, 0f, w, 38f * density, topScrimPaint);
-            canvas.drawRect(0f, h - 28f * density, w, h, bottomScrimPaint);
+            if (timeFactor > 0.02f) {
+                topScrimPaint.setAlpha(Math.round(255f * timeFactor));
+                canvas.drawRect(0f, 0f, w, 34f * density, topScrimPaint);
+            }
+            if (maxScrollY > 12f * density) {
+                float bFade = Math.max(0f, Math.min(1f, (maxScrollY - scrollY) / (28f * density)));
+                if (bFade > 0.02f) {
+                    bottomScrimPaint.setAlpha(Math.round(255f * bFade));
+                    canvas.drawRect(0f, h - 22f * density, w, h, bottomScrimPaint);
+                }
+            }
         }
 
-        // 1. 顶部弧形 TimeText（下滑 0 -> 38dp 平滑淡出）
-        float timeFactor = 1f - Math.max(0f, Math.min(1f, scrollY / (38f * density)));
         if (timeFactor > 0.02f && timeStr.length() > 0) {
             timePaint.setAlpha(Math.round((ambientMode ? 0xAA : 0xEE) * timeFactor));
-            Paint.FontMetrics fm = timePaint.getFontMetrics();
-            float textOffset = -(fm.ascent + fm.descent) * 0.5f;
-            canvas.drawTextOnPath(timeStr, timePath, 0f, textOffset, timePaint);
+            if (isRound) {
+                canvas.drawTextOnPath(timeStr, timePath, 0f, timeTextOffset, timePaint);
+            } else {
+                canvas.drawText(timeStr, w * 0.5f, 16f * density + timeTextOffset, timePaint);
+            }
         }
 
-        // 2. 右侧 SweepGradient 光晕弧形 PositionIndicator（带越界压缩反馈）
-        if (barAlpha > 0.01f && maxScrollY > 8f && viewportH > 0) {
-            float startAngle = -26f;
-            float totalSweep = 52f;
-            float ratio = Math.max(0.18f, Math.min(0.65f, viewportH / (viewportH + maxScrollY)));
+        if (barAlpha > 0.01f && maxScrollY > 12f * density && viewportH > 0) {
+            float ratio = Math.max(0.20f, Math.min(0.65f, viewportH / (viewportH + maxScrollY)));
             float frac = Math.max(0f, Math.min(1f, scrollY / maxScrollY));
-            float baseSweep = totalSweep * ratio;
-            float overFrac = Math.min(1f, Math.abs(overscroll) / (36f * density));
-            float thumbSweep = baseSweep * (1f - 0.22f * overFrac);
-            float thumbStart;
-            if (overscroll > 0.5f) {
-                thumbStart = startAngle; // 顶部过冲时锚定上端压缩
-            } else if (overscroll < -0.5f) {
-                thumbStart = startAngle + totalSweep - thumbSweep; // 底部过冲时锚定下端压缩
-            } else {
-                thumbStart = startAngle + (totalSweep - thumbSweep) * frac;
-            }
+            float effOver = ((overscrollNorm > 0f && frac <= 0.01f) || (overscrollNorm < 0f && frac >= 0.99f))
+                    ? Math.abs(overscrollNorm) : 0f;
 
-            rimPaint.setAlpha(Math.round(0x1E * barAlpha));
-            trackPaint.setAlpha(Math.round(0x66 * barAlpha));
-            glowPaint.setAlpha(Math.round(0x40 * barAlpha));
+            trackPaint.setAlpha(Math.round(0x38 * barAlpha));
             thumbPaint.setAlpha(Math.round(0xFF * barAlpha));
 
-            canvas.drawArc(arcRect, startAngle, totalSweep, false, rimPaint);
-            canvas.drawArc(arcRect, startAngle, totalSweep, false, trackPaint);
-            canvas.drawArc(arcRect, thumbStart, thumbSweep, false, glowPaint);
-            canvas.drawArc(arcRect, thumbStart, thumbSweep, false, thumbPaint);
+            if (isRound) {
+                float startAngle = -25f;
+                float totalSweep = 50f;
+                float baseSweep = totalSweep * ratio;
+                float thumbSweep = baseSweep * (1f - 0.22f * effOver);
+                float thumbStart = startAngle + (totalSweep - thumbSweep) * frac;
+                canvas.drawArc(arcRect, startAngle, totalSweep, false, trackPaint);
+                canvas.drawArc(arcRect, thumbStart, thumbSweep, false, thumbPaint);
+            } else {
+                float x = w - 4f * density;
+                float top = h * 0.22f;
+                float trackH = h * 0.56f;
+                float thumbH = trackH * ratio * (1f - 0.22f * effOver);
+                float thumbY = top + (trackH - thumbH) * frac;
+                canvas.drawLine(x, top, x, top + trackH, trackPaint);
+                canvas.drawLine(x, thumbY, x, thumbY + thumbH, thumbPaint);
+            }
         }
     }
 }

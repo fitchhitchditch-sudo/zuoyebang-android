@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.os.Build;
+import android.provider.Settings;
+import android.util.Log;
 
 import androidx.wear.watchface.complications.data.ColorRamp;
 import androidx.wear.watchface.complications.data.ComplicationData;
@@ -27,14 +29,50 @@ import androidx.wear.watchface.complications.datasource.ComplicationRequest;
 import java.time.Instant;
 import java.util.List;
 
-/** 三星 Galaxy Watch 7 表盘复杂功能小组件（Iter 5：严格类型分发、单色图标、自动倒计时与 ColorRamp）。 */
+/** 三星 Galaxy Watch 7 表盘复杂功能小组件（原生规范修复：国行 SysUI 广播兜底、onComplicationActivated、防死锁回调、严格范围裁剪）。 */
 public class ZuoYeBangComplicationService extends ComplicationDataSourceService {
+
+    private static final String TAG = "ZuoYeBangComp";
+    private static final String ACTION_REQ_UPDATE_ALL =
+            "android.support.wearable.complications.ACTION_REQUEST_UPDATE_ALL";
+    private static final String EXTRA_PROVIDER_COMP =
+            "android.support.wearable.complications.EXTRA_PROVIDER_COMPONENT";
+    private static final String EXTRA_PENDING_INTENT =
+            "android.support.wearable.complications.EXTRA_PENDING_INTENT";
 
     public static void requestUpdate(Context ctx) {
         try {
-            ComponentName cn = new ComponentName(ctx.getApplicationContext(), ZuoYeBangComplicationService.class);
-            ComplicationDataSourceUpdateRequester.create(ctx.getApplicationContext(), cn).requestUpdateAll();
-        } catch (Throwable ignored) {
+            Context app = ctx.getApplicationContext();
+            ComponentName cn = new ComponentName(app, ZuoYeBangComplicationService.class);
+            ComplicationDataSourceUpdateRequester.create(app, cn).requestUpdateAll();
+            // 兼容国行三星 Watch 7 / 非 GMS Wear OS：同时向 clockwork_sysui_package 发送刷新广播
+            try {
+                String sysUi = Settings.Global.getString(app.getContentResolver(), "clockwork_sysui_package");
+                if (sysUi != null && sysUi.length() > 0 && !"com.google.android.wearable.app".equals(sysUi)) {
+                    Intent b = new Intent(ACTION_REQ_UPDATE_ALL);
+                    b.setPackage(sysUi);
+                    b.putExtra(EXTRA_PROVIDER_COMP, cn);
+                    b.putExtra(EXTRA_PENDING_INTENT, PendingIntent.getActivity(
+                            app, 2002, new Intent(""), PendingIntent.FLAG_IMMUTABLE));
+                    app.sendBroadcast(b);
+                }
+            } catch (Throwable inner) {
+                Log.w(TAG, "sysUi broadcast skipped: " + inner);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "requestUpdate failed: " + t);
+        }
+    }
+
+    @Override
+    public void onComplicationActivated(int complicationInstanceId, ComplicationType type) {
+        super.onComplicationActivated(complicationInstanceId, type);
+        try {
+            Context app = getApplicationContext();
+            ComponentName cn = new ComponentName(app, ZuoYeBangComplicationService.class);
+            ComplicationDataSourceUpdateRequester.create(app, cn).requestUpdate(complicationInstanceId);
+        } catch (Throwable t) {
+            Log.w(TAG, "onComplicationActivated update failed: " + t);
         }
     }
 
@@ -71,7 +109,7 @@ public class ZuoYeBangComplicationService extends ComplicationDataSourceService 
                 long dl = list.get(0).deadlineMs;
                 if (dl > System.currentTimeMillis()) {
                     longText = new TimeDifferenceComplicationText.Builder(
-                            TimeDifferenceStyle.SHORT_DUAL_UNIT,
+                            TimeDifferenceStyle.SHORT_SINGLE_UNIT,
                             new CountDownTimeReference(Instant.ofEpochMilli(dl)))
                             .setText("剩 ^1")
                             .setDisplayAsNow(false)
@@ -83,11 +121,17 @@ public class ZuoYeBangComplicationService extends ComplicationDataSourceService 
             }
             float maxVal = Math.max(5f, count);
             data = build(request.getComplicationType(), title, shortText, longText, count, maxVal, true);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.e(TAG, "onComplicationRequest build error", t);
         }
         try {
             listener.onComplicationData(data != null ? data : new NoDataComplicationData());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.e(TAG, "listener.onComplicationData failed, sending fallback", t);
+            try {
+                listener.onComplicationData(new NoDataComplicationData());
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -104,7 +148,9 @@ public class ZuoYeBangComplicationService extends ComplicationDataSourceService 
             return b.build();
         }
         if (type == ComplicationType.RANGED_VALUE) {
-            RangedValueComplicationData.Builder b = new RangedValueComplicationData.Builder(val, 0f, maxVal, desc)
+            float safeMax = Math.max(1f, maxVal);
+            float safeVal = Math.max(0f, Math.min(val, safeMax));
+            RangedValueComplicationData.Builder b = new RangedValueComplicationData.Builder(safeVal, 0f, safeMax, desc)
                     .setText(new PlainComplicationText.Builder(shortText).build())
                     .setTitle(new PlainComplicationText.Builder("作业").build())
                     .setMonochromaticImage(img);

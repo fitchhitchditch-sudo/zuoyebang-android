@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
             });
         }
         // 上下滑到底时来一点「液态阻尼」回弹
-        setupBounce((ScrollView) findViewById(R.id.scroll));
+        if (Build.VERSION.SDK_INT < 31) { setupBounce((ScrollView) findViewById(R.id.scroll)); }
         // 底部悬浮条 + 顶卡视差 + 极光背景联动
         setupFloatBarHide();
         if (savedInstanceState == null) {

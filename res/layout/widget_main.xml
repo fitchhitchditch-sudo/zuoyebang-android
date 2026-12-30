@@ -5,6 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_widget"
+    android:baselineAligned="false"
     android:orientation="horizontal"
     android:padding="12dp">
 
@@ -17,6 +18,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -27,7 +29,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="学习通 · 待办"
+                android:text="作业帮 · 待办"
                 android:textColor="@color/text"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -45,11 +47,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <ImageView
-                android:layout_width="2.5dp"
-                android:layout_height="match_parent"
+                android:layout_width="3dp"
+                android:layout_height="28dp"
                 android:background="@color/accent" />
 
             <LinearLayout
@@ -85,11 +90,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <ImageView
-                android:layout_width="2.5dp"
-                android:layout_height="match_parent"
+                android:layout_width="3dp"
+                android:layout_height="28dp"
                 android:background="@color/accent" />
 
             <LinearLayout
@@ -131,7 +139,7 @@
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="118dp"
+        android:layout_width="112dp"
         android:layout_height="match_parent"
         android:layout_marginStart="10dp"
         android:background="@drawable/bg_widget_soft"
@@ -146,6 +154,7 @@
             android:gravity="center"
             android:lineSpacingExtra="2dp"
             android:maxLines="6"
+            android:text="打开作业帮同步"
             android:textColor="#F4F6FA"
             android:textSize="11.5sp" />
 
@@ -156,6 +165,7 @@
             android:layout_marginTop="6dp"
             android:gravity="center"
             android:maxLines="2"
+            android:text="点这里打开 App"
             android:textColor="@color/gold"
             android:textSize="10sp" />
     </LinearLayout>

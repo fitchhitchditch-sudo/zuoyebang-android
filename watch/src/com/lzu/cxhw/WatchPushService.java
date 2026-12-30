@@ -16,6 +16,8 @@ public class WatchPushService extends Service {
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final Object SDP_LOCK = new Object();
+    private static final Object CLIENT_LOCK = new Object();
+    private volatile int lastStartId = 0;
     private static volatile BluetoothServerSocket sharedServer;
     private volatile boolean running = false;
     private volatile Thread worker;
@@ -38,37 +40,48 @@ public class WatchPushService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        lastStartId = startId;
+        final android.content.Context app = getApplicationContext();
         if (!running) {
             running = true;
             Thread t = new Thread(new Runnable() {
                 @Override
                 public void run() {
+                    int fails = 0;
                     try {
                         while (running && !Thread.currentThread().isInterrupted()) {
-                            BluetoothAdapter a = PhoneSyncClient.getAdapter(WatchPushService.this);
-                            if (!PhoneSyncClient.hasBtPermission(WatchPushService.this) || a == null || !a.isEnabled()) {
-                                stopSelf();
+                            BluetoothAdapter a = PhoneSyncClient.getAdapter(app);
+                            if (!PhoneSyncClient.hasBtPermission(app) || a == null || !a.isEnabled()) {
+                                stopSelf(lastStartId);
                                 break;
                             }
                             try {
                                 synchronized (SDP_LOCK) {
+                                    if (!running) { break; }
                                     if (sharedServer != null) { try { sharedServer.close(); } catch (Exception ignored) {} sharedServer = null; }
                                     server = a.listenUsingInsecureRfcommWithServiceRecord("ZuoYeBangWatch", PhoneSyncClient.PUSH_UUID);
                                     sharedServer = server;
+                                    fails = 0;
                                 }
-                                while (running && server != null) {
+                                while (running && !Thread.currentThread().isInterrupted() && server != null) {
                                     BluetoothSocket sock = server.accept();
-                                    activeClient = sock;
+                                    synchronized (CLIENT_LOCK) {
+                                        if (!running) {
+                                            try { sock.close(); } catch (Exception ignored) {}
+                                            break;
+                                        }
+                                        activeClient = sock;
+                                    }
                                     ScheduledFuture<?> guard = null;
                                     boolean gotPush = false;
                                     try {
                                         guard = PhoneSyncClient.scheduleSocketClose(sock, 5000L);
                                         BluetoothDevice rem = sock.getRemoteDevice();
                                         byte[] in = PhoneSyncClient.readFrame(sock.getInputStream());
-                                        if (WatchStore.applySnapshot(WatchPushService.this, new String(in, UTF8), true)) {
+                                        if (WatchStore.applySnapshot(app, new String(in, UTF8), false)) {
                                             gotPush = true;
                                             if (rem != null) {
-                                                WatchStore.setPhoneMac(WatchPushService.this, rem.getAddress());
+                                                WatchStore.setPhoneMac(app, rem.getAddress());
                                             }
                                             sock.getOutputStream().write(1);
                                             sock.getOutputStream().flush();
@@ -76,19 +89,23 @@ public class WatchPushService extends Service {
                                     } catch (Exception ignored) {
                                     } finally {
                                         if (guard != null) { guard.cancel(false); }
-                                        activeClient = null;
+                                        synchronized (CLIENT_LOCK) { activeClient = null; }
                                         try { sock.close(); } catch (Exception ignored) {}
                                     }
                                     if (gotPush) {
-                                        PhoneSyncClient.flushPendingDoneAsync(WatchPushService.this);
+                                        PhoneSyncClient.flushPendingDoneAsync(app);
                                     }
                                 }
                             } catch (SecurityException se) {
-                                stopSelf();
+                                stopSelf(lastStartId);
                                 break;
                             } catch (Throwable e) {
                                 if (!running) { break; }
-                                try { Thread.sleep(3000L); } catch (InterruptedException ie) { break; }
+                                if (++fails >= 5) {
+                                    stopSelf(lastStartId);
+                                    break;
+                                }
+                                try { Thread.sleep(Math.min(30000L, 3000L * fails)); } catch (InterruptedException ie) { break; }
                             } finally {
                                 closeServer();
                             }
@@ -123,8 +140,11 @@ public class WatchPushService extends Service {
     public void onDestroy() {
         running = false;
         closeServer();
-        BluetoothSocket c = activeClient;
-        activeClient = null;
+        BluetoothSocket c;
+        synchronized (CLIENT_LOCK) {
+            c = activeClient;
+            activeClient = null;
+        }
         if (c != null) { try { c.close(); } catch (Exception ignored) {} }
         Thread w = worker;
         worker = null;

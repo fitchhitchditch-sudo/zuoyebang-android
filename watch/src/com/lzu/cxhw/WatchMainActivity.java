@@ -74,9 +74,10 @@ public class WatchMainActivity extends Activity {
         scrollView = new WatchRotaryScrollView(this);
         scrollView.bindAurora(aurora);
 
-        int padH = Math.max(dp(20), Math.round(sw * 0.10f));
-        int padTop = Math.max(dp(44), Math.round(sh * 0.21f));
-        int padBottom = Math.max(dp(50), Math.round(sh * 0.24f));
+        boolean isRound = getResources().getConfiguration().isScreenRound();
+        int padH = isRound ? Math.max(dp(22), Math.round(sw * 0.105f)) : dp(10);
+        int padTop = isRound ? Math.max(dp(40), Math.round(sh * 0.19f)) : dp(28);
+        int padBottom = isRound ? Math.max(dp(50), Math.round(sh * 0.23f)) : dp(16);
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -157,6 +158,7 @@ public class WatchMainActivity extends Activity {
         super.onResume();
         resumed = true;
         if (aurora != null) { aurora.setPaused(false); }
+        if (hud != null) { hud.refreshTime(); }
         if (scrollView != null) { scrollView.requestFocus(); }
         boolean wasFirst = firstResume;
         firstResume = false;
@@ -244,11 +246,12 @@ public class WatchMainActivity extends Activity {
     }
 
     @Override
-    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+    public boolean onGenericMotionEvent(MotionEvent ev) {
         if (scrollView != null && scrollView.handleRotaryEvent(ev)) {
+            if (!scrollView.isFocused()) { scrollView.requestFocus(); }
             return true;
         }
-        return super.dispatchGenericMotionEvent(ev);
+        return super.onGenericMotionEvent(ev);
     }
 
     private void cancelIntroAnims() {

@@ -13,7 +13,7 @@ import java.util.List;
 
 /**
  * 桌面小组件：显示离截止最近的 2 条作业。
- * 数据来自 Prefs.syncMap（同步时写入），点击整块组件打开 App；同步结束/回到前台时刷新。
+ * 修复：使用框架传入的 manager/appWidgetIds 与 ApplicationContext、onRestored、anyLoggedIn。
  */
 public class CxhwWidget extends AppWidgetProvider {
 
@@ -24,7 +24,11 @@ public class CxhwWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
-        updateAll(context);
+        if (appWidgetIds != null && appWidgetIds.length > 0 && manager != null) {
+            updateIds(context, manager, appWidgetIds);
+        } else {
+            updateAll(context);
+        }
     }
 
     @Override
@@ -33,29 +37,46 @@ public class CxhwWidget extends AppWidgetProvider {
     }
 
     @Override
-    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
-                                          int appWidgetId, android.os.Bundle newOptions) {
-        updateAll(context);
+    public void onRestored(Context context, int[] oldWidgetIds, int[] newWidgetIds) {
+        if (newWidgetIds != null && newWidgetIds.length > 0) {
+            updateIds(context, AppWidgetManager.getInstance(context.getApplicationContext()), newWidgetIds);
+        }
     }
 
-    /** 所有组件实例刷新（同步结束、回到前台、开机后调用）。 */
-    public static void updateAll(Context ctx) {
-        if (ctx == null) {
-            return;
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
+                                          int appWidgetId, android.os.Bundle newOptions) {
+        if (manager != null && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            updateIds(context, manager, new int[]{appWidgetId});
+        } else {
+            updateAll(context);
         }
+    }
+
+    public static void updateAll(Context ctx) {
+        if (ctx == null) { return; }
+        Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         try {
-            AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-            ComponentName cn = new ComponentName(ctx, CxhwWidget.class);
+            AppWidgetManager mgr = AppWidgetManager.getInstance(app);
+            ComponentName cn = new ComponentName(app, CxhwWidget.class);
             int[] ids = mgr.getAppWidgetIds(cn);
-            if (ids == null || ids.length == 0) {
-                return;
-            }
-            RemoteViews rv = build(ctx);
+            if (ids == null || ids.length == 0) { return; }
+            updateIds(app, mgr, ids);
+        } catch (Throwable t) {
+            Logx.w("widget updateAll failed: " + t);
+        }
+    }
+
+    private static void updateIds(Context ctx, AppWidgetManager mgr, int[] ids) {
+        if (ctx == null || mgr == null || ids == null || ids.length == 0) { return; }
+        Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        try {
+            RemoteViews rv = build(app);
             if (rv != null) {
-                mgr.updateAppWidget(cn, rv);
+                mgr.updateAppWidget(ids, rv);
             }
         } catch (Throwable t) {
-            Logx.w("widget update failed: " + t);
+            Logx.w("widget updateIds failed: " + t);
         }
     }
 
@@ -77,8 +98,8 @@ public class CxhwWidget extends AppWidgetProvider {
         if (shown == 0) {
             rv.setViewVisibility(R.id.widgetEmpty, android.view.View.VISIBLE);
             rv.setTextViewText(R.id.widgetEmpty,
-                    p.loggedIn() ? "还没有要交的作业，点这里打开 App 同步。"
-                            : "还没登录学习通，点这里打开 App 去登录。");
+                    p.anyLoggedIn() ? "还没有要交的作业，点这里打开 App 同步。"
+                            : "还没登录账号，点这里打开 App 去登录。");
             rv.setTextViewText(R.id.widgetCount, "");
         } else {
             rv.setViewVisibility(R.id.widgetEmpty, android.view.View.GONE);
@@ -97,10 +118,10 @@ public class CxhwWidget extends AppWidgetProvider {
 
     private static String footer(Prefs p) {
         if (!p.anyLoggedIn()) {
-            return "点这里打开 App 登录学习通";
+            return "点这里打开 App 登录账号";
         }
         if (p.lastSyncAt <= 0L) {
-            return "点这里打开 → 点「⚡ 立即同步」";
+            return "点这里打开 → 点「立即同步」";
         }
         return "点这里打开 App · 同步于 " + Parse.fmtDate(p.lastSyncAt) + " " + Parse.fmtTime(p.lastSyncAt);
     }

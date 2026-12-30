@@ -85,8 +85,11 @@ public final class WatchNotifier {
                     .setContentTitle(title)
                     .setContentText(body)
                     .setStyle(new Notification.BigTextStyle().bigText(body))
-                    .setCategory(Notification.CATEGORY_REMINDER)
+                    .setCategory(CHANNEL_NAG.equals(channelId) ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setWhen(System.currentTimeMillis())
+                    .setShowWhen(true)
+                    .setOnlyAlertOnce(false)
                     .setAutoCancel(true)
                     .setContentIntent(pi);
 
@@ -100,7 +103,9 @@ public final class WatchNotifier {
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 Notification.Action actDone = new Notification.Action.Builder(
                         Icon.createWithResource(ctx, R.drawable.ic_check),
-                        "标为已完成", donePi).build();
+                        "标为已完成", donePi)
+                        .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                        .build();
 
                 Intent snoozeI = new Intent(ctx, WatchRemindReceiver.class);
                 snoozeI.setAction(WatchRemindReceiver.ACTION_SNOOZE);
@@ -112,12 +117,13 @@ public final class WatchNotifier {
                 PendingIntent snoozePi = PendingIntent.getBroadcast(ctx, notifId + 2, snoozeI,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 Notification.Action actSnooze = new Notification.Action.Builder(
-                        Icon.createWithResource(ctx, R.drawable.ic_bell),
-                        "15分钟后提醒", snoozePi).build();
+                        Icon.createWithResource(ctx, R.drawable.ic_notif_bell),
+                        "15分钟后提醒", snoozePi)
+                        .setSemanticAction(Notification.Action.SEMANTIC_ACTION_NONE)
+                        .build();
 
                 b.addAction(actDone);
                 b.addAction(actSnooze);
-                b.extend(new Notification.WearableExtender().addAction(actDone).addAction(actSnooze));
             }
             nm.notify(key == null ? "zyb" : key, notifId, b.build());
         } catch (Throwable ignored) {

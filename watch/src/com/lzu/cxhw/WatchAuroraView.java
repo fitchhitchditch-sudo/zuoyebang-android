@@ -92,21 +92,24 @@ public class WatchAuroraView extends View {
             long nowMs = SystemClock.uptimeMillis();
             boolean scrollingActive = (nowMs - lastScrollAtMs < 500L)
                     || (Math.abs(targetParallax - scrollParallax) > 0.25f);
-            long minInterval = scrollingActive ? 0L : 33_000_000L; // 60fps 交互 / 30fps 静止
 
-            if (lastDrawNanos == 0L || frameTimeNanos - lastDrawNanos >= minInterval) {
-                lastDrawNanos = frameTimeNanos;
-                timeSec = (frameTimeNanos - T0) * 1e-9;
-                float alpha = 1f - (float) Math.exp(-12f * dt);
-                scrollParallax += (targetParallax - scrollParallax) * alpha;
-                orbsDirty = true;
-                if (lastW > 0 && lastH > 0) {
-                    computeOrbs(lastW, lastH, timeSec, scrollParallax);
-                }
-                invalidate();
-                notifyGlassViews();
+            float drawDt = lastDrawNanos == 0L ? dt : Math.min(0.08f, Math.max(0.004f, (frameTimeNanos - lastDrawNanos) * 1e-9f));
+            lastDrawNanos = frameTimeNanos;
+            timeSec = (frameTimeNanos - T0) * 1e-9;
+            float alpha = 1f - (float) Math.exp(-12f * drawDt);
+            scrollParallax += (targetParallax - scrollParallax) * alpha;
+            orbsDirty = true;
+            if (lastW > 0 && lastH > 0) {
+                computeOrbs(lastW, lastH, timeSec, scrollParallax);
             }
-            Choreographer.getInstance().postFrameCallback(this);
+            invalidate();
+            notifyGlassViews();
+
+            if (scrollingActive) {
+                Choreographer.getInstance().postFrameCallback(this);
+            } else {
+                Choreographer.getInstance().postFrameCallbackDelayed(this, 50L);
+            }
         }
     };
 
@@ -126,7 +129,13 @@ public class WatchAuroraView extends View {
     }
 
     public void notifyInteraction() {
-        lastScrollAtMs = SystemClock.uptimeMillis();
+        long now = SystemClock.uptimeMillis();
+        boolean wasIdle = (now - lastScrollAtMs >= 500L);
+        lastScrollAtMs = now;
+        if (wasIdle && running) {
+            Choreographer.getInstance().removeFrameCallback(cb);
+            Choreographer.getInstance().postFrameCallback(cb);
+        }
     }
 
     public void setScrollOffset(int scrollY) {
@@ -303,7 +312,7 @@ public class WatchAuroraView extends View {
             canvas.drawColor(0xFF000000);
             return;
         }
-        if (shader == null || Build.VERSION.SDK_INT < 33) {
+        if (shader == null || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated()) {
             canvas.drawColor(0xFFF3EEFF);
             return;
         }

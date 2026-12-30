@@ -18,9 +18,15 @@ public final class Parse {
     private static final Pattern EPOCH13 = Pattern.compile("\\b(1\\d{12})\\b");
     private static final Pattern EPOCH10 = Pattern.compile("\\b(1\\d{9})\\b");
 
-    private static final SimpleDateFormat F_DATE = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA);
-    private static final SimpleDateFormat F_TIME = new SimpleDateFormat("HH:mm", Locale.CHINA);
-    private static final SimpleDateFormat F_DATETIME = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
+    private static final ThreadLocal<SimpleDateFormat> F_DATE = new ThreadLocal<SimpleDateFormat>() {
+        @Override protected SimpleDateFormat initialValue() { return new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA); }
+    };
+    private static final ThreadLocal<SimpleDateFormat> F_TIME = new ThreadLocal<SimpleDateFormat>() {
+        @Override protected SimpleDateFormat initialValue() { return new SimpleDateFormat("HH:mm", Locale.CHINA); }
+    };
+    private static final ThreadLocal<SimpleDateFormat> F_DATETIME = new ThreadLocal<SimpleDateFormat>() {
+        @Override protected SimpleDateFormat initialValue() { return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA); }
+    };
 
     private Parse() {
     }
@@ -83,15 +89,15 @@ public final class Parse {
     }
 
     public static String fmtDate(long ms) {
-        return F_DATE.format(new Date(ms));
+        return F_DATE.get().format(new Date(ms));
     }
 
     public static String fmtTime(long ms) {
-        return F_TIME.format(new Date(ms));
+        return F_TIME.get().format(new Date(ms));
     }
 
     public static String fmtDateTime(long ms) {
-        return F_DATETIME.format(new Date(ms));
+        return F_DATETIME.get().format(new Date(ms));
     }
 
     /** 日历标题里用的短日期：MM/dd。 */

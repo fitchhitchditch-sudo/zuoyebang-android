@@ -19,6 +19,7 @@ public class WatchDetailActivity extends Activity {
 
     private WatchAuroraView aurora;
     private WatchRotaryScrollView scrollView;
+    private WatchBezelHudView hud;
     private float density;
 
     @Override
@@ -132,7 +133,7 @@ public class WatchDetailActivity extends Activity {
             btnNag.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_bell, 0, 0, 0);
             btnNag.setCompoundDrawablePadding(dp(5));
             btnNag.setGravity(Gravity.CENTER);
-            btnNag.setMinimumHeight(dp(44));
+            btnNag.setMinimumHeight(dp(48));
             btnNag.setTextColor(0xFF3E3466);
             btnNag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             btnNag.setTypeface(WatchMotion.FONT_MEDIUM);
@@ -174,7 +175,7 @@ public class WatchDetailActivity extends Activity {
                 }
             });
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             dlp.topMargin = dp(2);
             dlp.bottomMargin = dp(7);
             box.addView(btnDone, dlp);
@@ -185,7 +186,7 @@ public class WatchDetailActivity extends Activity {
         btnBack.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_arrow_back, 0, 0, 0);
         btnBack.setCompoundDrawablePadding(dp(5));
         btnBack.setGravity(Gravity.CENTER);
-        btnBack.setMinimumHeight(dp(44));
+        btnBack.setMinimumHeight(dp(48));
         btnBack.setTextColor(0xFF3E3466);
         btnBack.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         btnBack.setTypeface(WatchMotion.FONT_MEDIUM);
@@ -203,12 +204,13 @@ public class WatchDetailActivity extends Activity {
         root.addView(scrollView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        WatchBezelHudView hud = new WatchBezelHudView(this);
+        hud = new WatchBezelHudView(this);
         scrollView.bindHud(hud);
         root.addView(hud, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+        scrollView.requestFocus();
     }
 
     private LinearLayout makeGlassCard() {
@@ -249,6 +251,7 @@ public class WatchDetailActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (aurora != null) { aurora.setPaused(false); }
+        if (hud != null) { hud.refreshTime(); }
         if (scrollView != null) { scrollView.requestFocus(); }
     }
 
@@ -265,11 +268,21 @@ public class WatchDetailActivity extends Activity {
     }
 
     @Override
-    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 303 && grantResults.length > 0
+                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            WatchRemindScheduler.rescheduleAll(this);
+        }
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent ev) {
         if (scrollView != null && scrollView.handleRotaryEvent(ev)) {
+            if (!scrollView.isFocused()) { scrollView.requestFocus(); }
             return true;
         }
-        return super.dispatchGenericMotionEvent(ev);
+        return super.onGenericMotionEvent(ev);
     }
 
     private int dp(float v) { return Math.round(v * density); }

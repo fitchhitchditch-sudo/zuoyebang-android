@@ -30,11 +30,28 @@ public class WatchRemindReceiver extends BroadcastReceiver {
         if (key == null || key.length() == 0) { return; }
 
         if (ACTION_MARK_DONE.equals(act)) {
-            int nid = intent.getIntExtra(EXTRA_NOTIF_ID, 0);
-            if (nid != 0) { WatchNotifier.cancel(context, key, nid); }
-            WatchNotifier.cancelForKey(context, key);
-            WatchRemindScheduler.cancelForKey(context, key);
-            PhoneSyncClient.markDoneOnPhone(context, key);
+            final Context app = context.getApplicationContext();
+            final int nid = intent.getIntExtra(EXTRA_NOTIF_ID, 0);
+            final PendingResult pr = goAsync();
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (nid != 0) { WatchNotifier.cancel(app, key, nid); }
+                        WatchNotifier.cancelForKey(app, key);
+                        WatchRemindScheduler.cancelForKey(app, key);
+                        WatchStore.markPendingDone(app, key);
+                        PhoneSyncClient.flushPendingDone(app);
+                        if (WatchStore.hasPendingDone(app)) {
+                            WatchSyncJobService.scheduleFlush(app);
+                        }
+                    } finally {
+                        pr.finish();
+                    }
+                }
+            }, "watch-notif-done");
+            t.setDaemon(true);
+            t.start();
             return;
         }
 

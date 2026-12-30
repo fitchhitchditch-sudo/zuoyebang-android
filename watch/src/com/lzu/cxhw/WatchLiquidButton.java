@@ -11,7 +11,7 @@ import android.graphics.Shader;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
+
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
@@ -39,7 +39,7 @@ public class WatchLiquidButton extends TextView {
         public void run() {
             if (pointerLeft || !isAttachedToWindow() || !isEnabled()) { return; }
             pressedDown = true;
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            
             animPress(1f, 120L);
             animScale(0.93f, 120L, false);
         }
@@ -54,6 +54,8 @@ public class WatchLiquidButton extends TextView {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         setTypeface(WatchMotion.FONT_BOLD);
         setClickable(true);
+        setMinimumHeight(Math.round(48f * density));
+        forceHasOverlappingRendering(false);
         int ph = (int) (14f * density);
         int pv = (int) (10f * density);
         setPadding(ph, pv, ph, pv);
@@ -92,11 +94,12 @@ public class WatchLiquidButton extends TextView {
             animPress(0f, 180L);
             animScale(1f, 200L, false);
         }
+        setTextColor(isEnabled() ? 0xFFFFFFFF : 0xD8FFFFFF);
         invalidate();
     }
 
     private void animPress(float to, long dur) {
-        if (pressAnim != null) { pressAnim.cancel(); pressAnim = null; }
+        if (pressAnim != null) { pressAnim.cancel(); pressAnim = null; } if (!isAttachedToWindow()) { press = to; return; }
         if (Math.abs(press - to) < 0.002f) {
             press = to;
             return;
@@ -107,7 +110,8 @@ public class WatchLiquidButton extends TextView {
             @Override
             public void onAnimationUpdate(ValueAnimator a) {
                 press = (Float) a.getAnimatedValue();
-                invalidate();
+                setTextColor(isEnabled() ? 0xFFFFFFFF : 0xD8FFFFFF);
+        invalidate();
             }
         });
         pressAnim.start();
@@ -146,7 +150,7 @@ public class WatchLiquidButton extends TextView {
             touchX = ev.getX();
             touchY = ev.getY();
             removeCallbacks(delayedPress);
-            postDelayed(delayedPress, 45L);
+            postDelayed(delayedPress, Math.max(85L, ViewConfiguration.getTapTimeout()));
         } else if (act == MotionEvent.ACTION_MOVE) {
             if (!isEnabled()) {
                 removeCallbacks(delayedPress);
@@ -181,7 +185,7 @@ public class WatchLiquidButton extends TextView {
                     WatchMotion.State st = WatchMotion.of(this);
                     st.pressScale = 0.93f;
                     st.apply(this);
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    
                 }
                 pressedDown = false;
                 animPress(0f, 440L);
@@ -216,7 +220,7 @@ public class WatchLiquidButton extends TextView {
         int w = getWidth();
         int h = getHeight();
         if (w > 0 && h > 0) {
-            if (shader != null && Build.VERSION.SDK_INT >= 33) {
+            if (shader != null && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated()) {
                 shader.setFloatUniform("size", (float) w, (float) h);
                 shader.setFloatUniform("press", press);
                 shader.setFloatUniform("touchPos", touchX, touchY);

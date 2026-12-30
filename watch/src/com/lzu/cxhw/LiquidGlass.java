@@ -11,7 +11,6 @@ import android.graphics.RuntimeShader;
 import android.graphics.SweepGradient;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -41,6 +40,7 @@ public final class LiquidGlass {
         Object attached = target.getTag(R.id.tag_watch_glass);
         if (Boolean.TRUE.equals(attached)) { return; }
         target.setTag(R.id.tag_watch_glass, Boolean.TRUE);
+        target.forceHasOverlappingRendering(false);
 
         final float d = target.getResources().getDisplayMetrics().density;
         final float touchSlop = ViewConfiguration.get(target.getContext()).getScaledTouchSlop();
@@ -107,7 +107,7 @@ public final class LiquidGlass {
 
         final class ShaderAnim {
             void to(float dest, long dur) {
-                if (glassBg == null) { return; }
+                if (glassBg == null || !target.isAttachedToWindow()) { return; }
                 if (pressShaderAnim[0] != null) { pressShaderAnim[0].cancel(); pressShaderAnim[0] = null; }
                 if (Math.abs(glassBg.getPress() - dest) < 0.002f) {
                     glassBg.setPress(dest);
@@ -131,7 +131,7 @@ public final class LiquidGlass {
         final Runnable startReboundSilent = new Runnable() {
             @Override
             public void run() {
-                if (animRef[0] != null) { animRef[0].cancel(); animRef[0] = null; }
+                if (animRef[0] != null) { animRef[0].cancel(); animRef[0] = null; } if (!target.isAttachedToWindow()) { return; }
                 sa.to(0f, 190L);
                 final WatchMotion.State st = WatchMotion.of(target);
                 if (Math.abs(st.pressScale - 1f) < 0.002f) {
@@ -157,7 +157,7 @@ public final class LiquidGlass {
         final Runnable startReboundBouncy = new Runnable() {
             @Override
             public void run() {
-                if (animRef[0] != null) { animRef[0].cancel(); animRef[0] = null; }
+                if (animRef[0] != null) { animRef[0].cancel(); animRef[0] = null; } if (!target.isAttachedToWindow()) { return; }
                 sa.to(0f, 420L);
                 final WatchMotion.State st = WatchMotion.of(target);
                 ValueAnimator a = ValueAnimator.ofFloat(st.pressScale, 1f);
@@ -180,8 +180,7 @@ public final class LiquidGlass {
             public void run() {
                 if (pointerLeft[0] || !target.isAttachedToWindow() || !target.isEnabled()) { return; }
                 pressedDown[0] = true;
-                target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                if (animRef[0] != null) { animRef[0].cancel(); animRef[0] = null; }
+                if (animRef[0] != null) { animRef[0].cancel(); animRef[0] = null; } if (!target.isAttachedToWindow()) { return; }
                 sa.to(1f, 120L);
                 final WatchMotion.State st = WatchMotion.of(target);
                 ValueAnimator a = ValueAnimator.ofFloat(st.pressScale, 0.94f);
@@ -229,7 +228,7 @@ public final class LiquidGlass {
                     pointerLeft[0] = false;
                     if (glassBg != null) { glassBg.setTouchPos(ev.getX(), ev.getY()); }
                     v.removeCallbacks(performPress);
-                    v.postDelayed(performPress, 45L);
+                    v.postDelayed(performPress, Math.max(85L, ViewConfiguration.getTapTimeout()));
                 } else if (act == MotionEvent.ACTION_MOVE) {
                     if (!v.isEnabled()) {
                         v.removeCallbacks(performPress);
@@ -262,7 +261,6 @@ public final class LiquidGlass {
                             st.pressScale = 0.94f;
                             st.apply(v);
                             if (glassBg != null) { glassBg.setPress(1f); }
-                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                         }
                         pressedDown[0] = false;
                         startReboundBouncy.run();
@@ -322,7 +320,7 @@ public final class LiquidGlass {
             int w = getBounds().width();
             int h = getBounds().height();
             if (w <= 0 || h <= 0) { return; }
-            if (!aurora.fillOrbs(orbs, screenSize)) {
+            if (!canvas.isHardwareAccelerated() || !aurora.fillOrbs(orbs, screenSize)) {
                 fbRect.set(0f, 0f, w, h);
                 float r = Math.min(cornerR, Math.min(w, h) * 0.5f);
                 canvas.drawRoundRect(fbRect, r, r, fallbackPaint);

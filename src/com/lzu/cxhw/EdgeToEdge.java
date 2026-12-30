@@ -29,25 +29,39 @@ public final class EdgeToEdge {
         if (w == null) {
             return;
         }
-        w.setStatusBarColor(Color.TRANSPARENT);
-        w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT < 35) {
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             w.setNavigationBarContrastEnforced(false);
-            w.setStatusBarContrastEnforced(false);
+            if (Build.VERSION.SDK_INT < 35) {
+                w.setStatusBarContrastEnforced(false);
+            }
         }
-        if (Build.VERSION.SDK_INT >= 28) {
-            WindowManager.LayoutParams lp = w.getAttributes();
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            w.setAttributes(lp);
-        }
-        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        w.getDecorView().setSystemUiVisibility(flags);
         if (Build.VERSION.SDK_INT >= 30) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            w.setAttributes(lp);
             w.setDecorFitsSystemWindows(false);
+            android.view.WindowInsetsController ic = w.getInsetsController();
+            if (ic != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                ic.setSystemBarsAppearance(mask, mask);
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                w.setAttributes(lp);
+            }
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                    | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            w.getDecorView().setSystemUiVisibility(flags);
         }
         enableHighRefreshRate(w);
 
@@ -66,19 +80,32 @@ public final class EdgeToEdge {
         content.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                int top = insets.getSystemWindowInsetTop();
-                int bottom = insets.getSystemWindowInsetBottom();
+                int left = 0, top, right = 0, bottom, imeBottom = 0;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets sys = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                    left = sys.left; top = sys.top; right = sys.right; bottom = sys.bottom;
+                    imeBottom = ime.bottom;
+                } else {
+                    left = insets.getSystemWindowInsetLeft();
+                    top = insets.getSystemWindowInsetTop();
+                    right = insets.getSystemWindowInsetRight();
+                    bottom = insets.getSystemWindowInsetBottom();
+                }
                 if (targetScroll != null) {
                     if (targetScroll instanceof ScrollView) {
                         ((ScrollView) targetScroll).setClipToPadding(false);
                     }
+                    int newL = origPadL + left;
                     int newT = origPadT + top;
-                    int newB = origPadB + bottom;
-                    if (targetScroll.getPaddingLeft() != origPadL
+                    int newR = origPadR + right;
+                    int newB = origPadB + Math.max(bottom, imeBottom);
+                    if (targetScroll.getPaddingLeft() != newL
                             || targetScroll.getPaddingTop() != newT
-                            || targetScroll.getPaddingRight() != origPadR
+                            || targetScroll.getPaddingRight() != newR
                             || targetScroll.getPaddingBottom() != newB) {
-                        targetScroll.setPadding(origPadL, newT, origPadR, newB);
+                        targetScroll.setPadding(newL, newT, newR, newB);
                     }
                 }
                 if (floatBar != null && floatBar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
@@ -105,7 +132,7 @@ public final class EdgeToEdge {
             if (wm == null) {
                 return;
             }
-            Display display = wm.getDefaultDisplay();
+            Display display = Build.VERSION.SDK_INT >= 30 ? w.getContext().getDisplay() : wm.getDefaultDisplay();
             if (display == null) {
                 return;
             }

@@ -155,6 +155,7 @@ public class LiquidButton extends TextView {
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         int act = ev.getActionMasked();
+        if (!isEnabled()) { return super.onTouchEvent(ev); }
         if (act == MotionEvent.ACTION_DOWN) {
             LiquidBackdropView.notifyInteraction(200L);
             animPress(1f, 120L);
@@ -168,13 +169,7 @@ public class LiquidButton extends TextView {
                         .start();
             }
         } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-            if (act == MotionEvent.ACTION_UP) {
-                try {
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK,
-                            HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                } catch (Throwable ignored) {
-                }
-            }
+
             animPress(0f, 320L);
             if (!Glass.motionOff(getContext())) {
                 animate().cancel();

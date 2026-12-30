@@ -7,12 +7,15 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
-/** 每 30 分钟后台静默从手机拉取最新作业并冲刷离线完成队列（Iter 5）。 */
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** 每 30 分钟后台静默拉取作业 + 独立指数退避一次性离线完成回传任务（JOB_ID_FLUSH=702）。 */
 public class WatchSyncJobService extends JobService {
 
     private static final int JOB_ID = 701;
+    private static final int JOB_ID_FLUSH = 702;
     private volatile Thread jobThread;
-    private volatile boolean stopped = false;
+    private volatile AtomicBoolean activeCancel;
 
     public static void schedule(Context ctx) {
         schedule(ctx, false);
@@ -34,19 +37,45 @@ public class WatchSyncJobService extends JobService {
         }
     }
 
+    public static void scheduleFlush(Context ctx) {
+        try {
+            JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js == null) { return; }
+            ComponentName cn = new ComponentName(ctx, WatchSyncJobService.class);
+            JobInfo info = new JobInfo.Builder(JOB_ID_FLUSH, cn)
+                    .setMinimumLatency(60L * 1000L)
+                    .setBackoffCriteria(60L * 1000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                    .setPersisted(true)
+                    .build();
+            js.schedule(info);
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     public boolean onStartJob(final JobParameters params) {
-        stopped = false;
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        activeCancel = cancelled;
         final Context app = getApplicationContext();
+        final boolean isFlushOnly = (params.getJobId() == JOB_ID_FLUSH);
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
+                boolean needsRetry = false;
                 try {
-                    PhoneSyncClient.syncNow(app, true);
+                    if (isFlushOnly) {
+                        PhoneSyncClient.flushPendingDone(app);
+                        needsRetry = WatchStore.hasPendingDone(app);
+                    } else {
+                        PhoneSyncClient.syncNow(app, true);
+                        if (WatchStore.hasPendingDone(app)) {
+                            scheduleFlush(app);
+                        }
+                    }
+                } catch (Throwable ignored) {
                 } finally {
-                    boolean needsRetry = WatchStore.hasPendingDone(app);
-                    if (!stopped) {
-                        jobFinished(params, needsRetry);
+                    if (!cancelled.get()) {
+                        jobFinished(params, isFlushOnly && needsRetry);
                     }
                     if (jobThread == Thread.currentThread()) {
                         jobThread = null;
@@ -62,13 +91,14 @@ public class WatchSyncJobService extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        stopped = true;
+        AtomicBoolean c = activeCancel;
+        if (c != null) { c.set(true); }
         Thread t = jobThread;
         jobThread = null;
         if (t != null) {
             PhoneSyncClient.abortActiveBtSocket(t);
             t.interrupt();
         }
-        return true;
+        return params.getJobId() == JOB_ID_FLUSH;
     }
 }

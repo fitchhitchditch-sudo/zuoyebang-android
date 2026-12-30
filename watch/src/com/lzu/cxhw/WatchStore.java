@@ -43,6 +43,16 @@ public final class WatchStore {
     private static final Object LOCK = new Object();
     private static final AtomicInteger DATA_VERSION = new AtomicInteger(0);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final java.util.concurrent.ScheduledExecutorService WIDGET_EXEC =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(new java.util.concurrent.ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "zyb-widget-dispatch");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+    private static final java.util.concurrent.atomic.AtomicBoolean WIDGET_PENDING =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     private static final CopyOnWriteArrayList<OnDataChangedListener> LISTENERS =
             new CopyOnWriteArrayList<OnDataChangedListener>();
 
@@ -312,7 +322,10 @@ public final class WatchStore {
                     }
                     if (sb.length() > 0) { ed.putString("remind_days", sb.toString()); }
                 }
-                if (syncCommit) { ed.commit(); } else { ed.apply(); }
+                ed.apply();
+                DATA_VERSION.incrementAndGet();
+                cachedItems = null;
+                cachedVersion = -1;
             } catch (Exception e) {
                 return false;
             }
@@ -427,7 +440,10 @@ public final class WatchStore {
             Set<String> pending = new HashSet<String>(getPendingDoneKeysLocked(ctx));
             removed = pending.remove(key);
             if (removed) {
-                sp(ctx).edit().putStringSet(KEY_PENDING_DONE, pending).commit();
+                sp(ctx).edit().putStringSet(KEY_PENDING_DONE, pending).apply();
+                DATA_VERSION.incrementAndGet();
+                cachedItems = null;
+                cachedVersion = -1;
             }
         }
         if (removed) {
@@ -715,8 +731,18 @@ public final class WatchStore {
     }
 
     public static void notifyWidgets(Context ctx) {
-        ZuoYeBangTileService.requestUpdate(ctx);
-        ZuoYeBangComplicationService.requestUpdate(ctx);
+        if (ctx == null) { return; }
+        final Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        if (WIDGET_PENDING.compareAndSet(false, true)) {
+            WIDGET_EXEC.schedule(new Runnable() {
+                @Override
+                public void run() {
+                    WIDGET_PENDING.set(false);
+                    ZuoYeBangTileService.requestUpdate(app);
+                    ZuoYeBangComplicationService.requestUpdate(app);
+                }
+            }, 250L, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
     }
 
     public static String fmtCountdown(long dl) {

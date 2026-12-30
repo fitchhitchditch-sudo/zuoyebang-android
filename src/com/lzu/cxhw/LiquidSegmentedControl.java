@@ -230,8 +230,10 @@ public class LiquidSegmentedControl extends View {
 
     private void crispHaptic() {
         try {
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK,
-                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            int code = android.os.Build.VERSION.SDK_INT >= 34
+                    ? HapticFeedbackConstants.SEGMENT_TICK
+                    : HapticFeedbackConstants.CLOCK_TICK;
+            performHapticFeedback(code);
         } catch (Throwable ignored) {
         }
     }
@@ -426,9 +428,7 @@ public class LiquidSegmentedControl extends View {
             targetLensX = cellCenterX(targetIdx);
             targetScale = 1.0f;
             targetGlassness = 0.0f;
-            if (!moved && act == MotionEvent.ACTION_UP) {
-                crispHaptic();
-            }
+
             if (changed && !moved) {
                 glassness = Math.max(glassness, 0.92f);
                 lensScale = Math.max(lensScale, 1.20f);

@@ -25,6 +25,7 @@ public class WatchSyncSettingsActivity extends Activity {
 
     private WatchAuroraView aurora;
     private WatchRotaryScrollView scrollView;
+    private WatchBezelHudView hud;
     private TextView tvInfo;
     private WatchLiquidButton btnPerm;
     private WatchLiquidButton btnNotifPerm;
@@ -136,7 +137,7 @@ public class WatchSyncSettingsActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.bottomMargin = dp(7);
         box.addView(btnPerm, plp);
 
@@ -151,7 +152,7 @@ public class WatchSyncSettingsActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams nplp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nplp.bottomMargin = dp(7);
         box.addView(btnNotifPerm, nplp);
 
@@ -159,7 +160,7 @@ public class WatchSyncSettingsActivity extends Activity {
         btnNotifToggle.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_bell, 0, 0, 0);
         btnNotifToggle.setCompoundDrawablePadding(dp(5));
         btnNotifToggle.setGravity(Gravity.CENTER);
-        btnNotifToggle.setMinimumHeight(dp(44));
+        btnNotifToggle.setMinimumHeight(dp(48));
         btnNotifToggle.setTextColor(0xFF3E3466);
         btnNotifToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         btnNotifToggle.setTypeface(WatchMotion.FONT_MEDIUM);
@@ -184,7 +185,7 @@ public class WatchSyncSettingsActivity extends Activity {
         TextView btnNotifTest = new TextView(this);
         btnNotifTest.setText("测试手表通知");
         btnNotifTest.setGravity(Gravity.CENTER);
-        btnNotifTest.setMinimumHeight(dp(44));
+        btnNotifTest.setMinimumHeight(dp(48));
         btnNotifTest.setTextColor(0xFF3E3466);
         btnNotifTest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         btnNotifTest.setTypeface(WatchMotion.FONT_MEDIUM);
@@ -242,7 +243,7 @@ public class WatchSyncSettingsActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.bottomMargin = dp(7);
         box.addView(btnTest, tlp);
 
@@ -251,7 +252,7 @@ public class WatchSyncSettingsActivity extends Activity {
         btnBack.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_arrow_back, 0, 0, 0);
         btnBack.setCompoundDrawablePadding(dp(5));
         btnBack.setGravity(Gravity.CENTER);
-        btnBack.setMinimumHeight(dp(44));
+        btnBack.setMinimumHeight(dp(48));
         btnBack.setTextColor(0xFF3E3466);
         btnBack.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         btnBack.setTypeface(WatchMotion.FONT_MEDIUM);
@@ -269,12 +270,13 @@ public class WatchSyncSettingsActivity extends Activity {
         root.addView(scrollView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        WatchBezelHudView hud = new WatchBezelHudView(this);
+        hud = new WatchBezelHudView(this);
         scrollView.bindHud(hud);
         root.addView(hud, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+        scrollView.requestFocus();
         etIp.clearFocus();
         refreshStatus();
     }
@@ -315,6 +317,7 @@ public class WatchSyncSettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (aurora != null) { aurora.setPaused(false); }
+        if (hud != null) { hud.refreshTime(); }
         refreshStatus();
         if (scrollView != null && (etIp == null || !etIp.hasFocus())) {
             scrollView.requestFocus();
@@ -323,6 +326,7 @@ public class WatchSyncSettingsActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (etIp != null && etIp.hasFocus()) { hideImeAndRefocus(); }
         if (aurora != null) { aurora.setPaused(true); }
         super.onPause();
     }
@@ -355,11 +359,16 @@ public class WatchSyncSettingsActivity extends Activity {
     }
 
     @Override
-    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
-        if (scrollView != null && scrollView.handleRotaryEvent(ev)) {
-            return true;
+    public boolean onGenericMotionEvent(MotionEvent ev) {
+        if (ev != null && ev.getActionMasked() == MotionEvent.ACTION_SCROLL
+                && ev.isFromSource(android.view.InputDevice.SOURCE_ROTARY_ENCODER)) {
+            if (etIp != null && etIp.hasFocus()) { hideImeAndRefocus(); }
+            if (scrollView != null && scrollView.handleRotaryEvent(ev)) {
+                if (!scrollView.isFocused()) { scrollView.requestFocus(); }
+                return true;
+            }
         }
-        return super.dispatchGenericMotionEvent(ev);
+        return super.onGenericMotionEvent(ev);
     }
 
     private int dp(float v) { return Math.round(v * density); }

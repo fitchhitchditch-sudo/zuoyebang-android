@@ -54,10 +54,10 @@ public final class LiquidOptics {
             "    return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;\n" +
             "}\n" +
             "float3 blendOrbF(float3 base, float2 coord, float4 orb, float3 col) {\n" +
-            "    float2 d = (coord - orb.xy) * (orb.z * 0.56);\n" +
+            "    float2 d = (coord - orb.xy) * (orb.z * 0.82);\n" +
             "    float u = max(0.0, 1.0 - dot(d, d));\n" +
             "    float f = u * u * u;\n" +
-            "    return mix(base, col, f * orb.w);\n" +
+            "    return mix(base, col, f * orb.w * 0.78);\n" +
             "}\n" +
             "float3 evalAurora(float2 coord) {\n" +
             "    float2 dir = float2(screenSize.x * 0.5, screenSize.y);\n" +
@@ -106,15 +106,15 @@ public final class LiquidOptics {
             "    float3 rgb;\n" +
             "    if (mode > 0.5 && mode < 1.5) {\n" +
             "        float diag = clamp(gx * 0.65 + gy * 0.35, 0.0, 1.0);\n" +
-            "        float3 h0 = float3(0.851, 0.345, 0.580);\n" +
-            "        float3 h1 = float3(0.416, 0.310, 0.910);\n" +
-            "        float3 h2 = float3(0.263, 0.294, 0.878);\n" +
+            "        float3 h0 = float3(0.640, 0.180, 0.460);\n" +
+            "        float3 h1 = float3(0.300, 0.210, 0.780);\n" +
+            "        float3 h2 = float3(0.170, 0.210, 0.740);\n" +
             "        float3 heroCol = diag < 0.5 ? mix(h0, h1, diag * 2.0) : mix(h1, h2, (diag - 0.5) * 2.0);\n" +
             "        rgb = mix(refr, heroCol, 0.80);\n" +
             "    } else if (mode >= 1.5) {\n" +
             "        rgb = mix(refr, float3(0.975, 0.968, 1.000), 0.48);\n" +
             "    } else {\n" +
-            "        rgb = mix(refr, float3(0.988, 0.982, 1.000), 0.42);\n" +
+            "        rgb = mix(refr, float3(0.988, 0.982, 1.000), mix(0.58, 0.28, slope));\n" +
             "    }\n" +
             "    float rimBand = 1.0 - smoothstep(0.0, 2.2 * density, abs(d + 0.85 * density));\n" +
             "    float outerDisp = 1.0 - smoothstep(0.0, 5.5 * density, abs(d + 2.0 * density));\n" +
@@ -128,7 +128,7 @@ public final class LiquidOptics {
             "    float3 prismCol = mix(float3(0.18, 0.78, 1.00), float3(0.98, 0.36, 0.82), clamp(n.x * 0.5 + 0.5, 0.0, 1.0));\n" +
             "    rgb = mix(rgb, prismCol, outerDisp * (mode > 0.5 && mode < 1.5 ? (0.18 + 0.24 * press) : (0.20 + 0.24 * press)));\n" +
             "    rgb = mix(rgb, float3(0.42, 0.36, 0.74), edgeLine * (1.0 - mainSpec) * (mode > 0.5 && mode < 1.5 ? 0.14 : 0.20));\n" +
-            "    float caustic = exp(-length(coord - touchPos) / max(min(size.x, size.y) * 0.85, 1.0)) * press * 0.20;\n" +
+            "    float caustic = press > 0.001 ? exp(-length(coord - touchPos) / max(min(size.x, size.y) * 0.85, 1.0)) * press * 0.20 : 0.0;\n" +
             "    rgb = rgb + float3(topMeniscus + caustic + rimBand * (0.16 + 0.68 * mainSpec + 0.38 * subSpec)) - float3(innerShade);\n" +
             "    float baseA = (mode > 0.5 && mode < 1.5) ? 0.95 : ((mode >= 1.5) ? 0.92 : 0.90);\n" +
             "    float a = aa * baseA;\n" +
@@ -181,11 +181,11 @@ public final class LiquidOptics {
             "    spec6 += float3(0.76, 0.38, 1.00) * (0.5 + 0.5 * cos(ph + 5.24));\n" +
             "    spec6 *= (1.0 / 6.0);\n" +
             "    float topMeniscus = (1.0 - smoothstep(-halfS.y, -halfS.y * 0.25, p.y)) * 0.14;\n" +
-            "    float caustic = exp(-length(coord - touchPos) / max(size.y * 0.95, 1.0)) * press * 0.34;\n" +
+            "    float caustic = press > 0.001 ? exp(-length(coord - touchPos) / max(size.y * 0.95, 1.0)) * press * 0.34 : 0.0;\n" +
             "    float3 rgb = base + spec6 * (rim * (0.62 + 0.70 * press)) + float3(topMeniscus + caustic + rim * (0.18 + 0.62 * mainSpec + 0.36 * subSpec));\n" +
             "    float luma = dot(rgb, float3(0.299, 0.587, 0.114));\n" +
-            "    rgb = mix(float3(luma * 0.92), rgb, mix(0.55, 1.0, enabled));\n" +
-            "    float a = aa * mix(0.74, 0.96, enabled);\n" +
+            "    rgb = mix(float3(luma * 0.50), rgb, mix(0.45, 1.0, enabled));\n" +
+            "    float a = aa * mix(0.86, 0.96, enabled);\n" +
             "    return half4(half3(clamp(rgb, float3(0.0), float3(1.0)) * a), half(a));\n" +
             "}\n";
 }

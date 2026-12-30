@@ -20,6 +20,7 @@ public class DebugActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_debug);
+        EdgeToEdge.apply(this, findViewById(R.id.rootDebug), null);
 
         tvRawHead = (TextView) findViewById(R.id.tvRawHead);
         tvLog = (TextView) findViewById(R.id.tvLog);

@@ -2,7 +2,7 @@
 
 轻量级高校多平台作业聚合与系统日历同步助手，纯原生 Java 实现，无重型第三方依赖，内置液态玻璃 UI、桌面小组件、强提醒调度、手表端免 GMS 蓝牙直连同步与编译期代码/资源加固。
 
-> 当前版本：手机端 `v2.20.0`（`versionCode 57`） · 手表端 `Watch v1.3.0`（`versionCode 9`，Wear OS 7.0 / Android 17 / One UI 9.0 Watch）
+> 当前版本：手机端 `v2.21.0`（`versionCode 58`） · 手表端 `Watch v1.4.0`（`versionCode 10`，Wear OS 7.0 / Android 17 / One UI 9.0 Watch）
 
 ## 支持平台（手机端）
 

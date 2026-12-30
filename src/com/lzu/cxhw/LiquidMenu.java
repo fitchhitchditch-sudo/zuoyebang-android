@@ -150,11 +150,7 @@ public final class LiquidMenu {
             row.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    try {
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK,
-                                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                    } catch (Throwable ignored) {
-                    }
+
                     animateOut.run();
                     if (cb != null) {
                         v.postDelayed(new Runnable() {

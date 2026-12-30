@@ -135,6 +135,8 @@ public final class PhoneSyncClient {
                 if (sendDoneOnce(ctx, key)) {
                     WatchStore.clearPendingDone(ctx, key);
                     flushed++;
+                } else {
+                    break;
                 }
             }
             return flushed;
@@ -325,7 +327,7 @@ public final class PhoneSyncClient {
             targets.addAll(tierSaved);
             targets.addAll(tierPhone);
             targets.addAll(tierOther);
-            targets.addAll(tierLow);
+            // Skip BLE-only / headphone / peripheral devices (saves up to 60s of wasted radio TX)
         } catch (SecurityException se) {
             WatchStore.setBtDiag(ctx, "读取配对被拒");
             return null;
@@ -436,6 +438,7 @@ public final class PhoneSyncClient {
             c.setConnectTimeout(3000);
             c.setReadTimeout(4500);
             c.setRequestMethod("GET");
+            c.setInstanceFollowRedirects(false);
             if (c.getResponseCode() != 200) { return null; }
             is = c.getInputStream();
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
